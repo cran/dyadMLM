@@ -1,0 +1,3 @@
+## Generate the package citation from DESCRIPTION so that the version,
+## authorship metadata, and release year stay synchronized.
+citation(auto = meta)
