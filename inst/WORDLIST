@@ -13,6 +13,7 @@ Dyad
 Dyads
 Exchangeability
 Fi
+GMC
 ILD
 Iida
 LD
@@ -21,17 +22,18 @@ MLMs
 Modelling
 Mplus
 Nickell
+ORCID
 RDSEM
 Reparameterization
 TMB
-Tweedie
 Zenodo
 al
 bmatrix
-boldsymbol
 brms
 cbp
 cdots
+conflictual
+covary
 cwp
 ddots
 del
@@ -53,6 +55,8 @@ personID
 pmatrix
 pre
 qquad
+recentered
+recentering
 reparameterization
 rightarrow
 tibble
@@ -61,5 +65,6 @@ uncentered
 undecomposed
 unpooled
 vdots
+walkthrough
 widehat
 widetilde

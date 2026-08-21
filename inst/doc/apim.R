@@ -22,11 +22,11 @@ apim_distinguishable_fitted_alt <-
 apim_exchangeable_fitted_alt <-
   "Fitted exchangeable APIM diagram unavailable."
 
-## ----distinguishable-apim-diagram, echo=FALSE, fig.width=9, fig.height=4.8, out.width="100%", fig.cap="Conceptual cross-sectional APIM for distinguishable female-male dyads. Intercepts $b_\\mathrm{0}$, actor effects $a$, and partner effects $p$ can differ by the role of the outcome member (F and M), and the two outcome residuals covary within dyads.", fig.alt="Path diagram for a distinguishable cross-sectional APIM. Female and male outcomes have separate intercepts. Female and male predictors each have an actor path to their own outcome and a partner path to the other member's outcome. The female and male outcome residuals covary."----
-draw_apim_diagram("distinguishable")
+## ----distinguishable-apim-diagram, echo=FALSE, fig.width=9, fig.height=4.8, out.width="100%", fig.cap="Conceptual cross-sectional APIM for distinguishable female-male dyads, with both predictors centered using one pooled grand mean. Intercepts $b_\\mathrm{0}$, actor effects $a$, and partner effects $p$ can differ by the role of the outcome member (F and M), and the two outcome residuals covary within dyads.", fig.alt="Path diagram for a distinguishable cross-sectional APIM. Grand-mean-centered female and male predictors each have an actor path to their own outcome and a partner path to the other member's outcome. Female and male outcomes have separate intercepts, and their residuals covary."----
+draw_apim_diagram("distinguishable", predictors_centered = TRUE)
 
-## ----distinguishable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the distinguishable cross-sectional APIM used for the long-format multilevel model. For the female outcome, the female predictor is the actor predictor and the male predictor is the partner predictor. These roles reverse for the male outcome. Intercepts, actor coefficients, and partner coefficients may differ by outcome role, and the two member residuals may have different variances and covary.", fig.alt="Two-panel path diagram for a distinguishable female-male APIM. The female and male outcomes have separate intercepts. In the female outcome panel, female X is the actor predictor and male X is the partner predictor of female Y, with coefficients a F and p F. In the male outcome panel, male X is the actor predictor and female X is the partner predictor of male Y, with coefficients a M and p M. The female and male outcome residuals covary."----
-draw_apim_member_diagram("distinguishable")
+## ----distinguishable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the distinguishable cross-sectional APIM used for the long-format multilevel model. Both predictors use one pooled grand-mean reference. For the female outcome, the female predictor is the actor predictor and the male predictor is the partner predictor. These roles reverse for the male outcome. Intercepts, actor coefficients, and partner coefficients may differ by outcome role, and the two member residuals may have different variances and covary.", fig.alt="Two-panel path diagram for a distinguishable female-male APIM with grand-mean-centered predictors. In the female outcome panel, female X is the actor predictor and male X is the partner predictor of female Y, with coefficients a F and p F. In the male outcome panel, male X is the actor predictor and female X is the partner predictor of male Y, with coefficients a M and p M. The outcomes have separate intercepts and their residuals covary."----
+draw_apim_member_diagram("distinguishable", predictors_centered = TRUE)
 
 ## ----prepare-cross-distinguishable-apim---------------------------------------
 apim_distinguishable_data <- dyadMLM::prepare_dyad_data(
@@ -36,14 +36,16 @@ apim_distinguishable_data <- dyadMLM::prepare_dyad_data(
   role = gender,
   predictors = provided_support,
   model_types = "apim",
+  add_apim_gmc_predictors = TRUE,
   # All three observed compositions in `dyads_cross` are detected and retained by
   # default. This example focuses on `female-male` dyads, so we restrict the
   # analysis here.
-  keep_compositions = "female-male"
+  keep_compositions = "female-male",
+  include_arbitrary_member_contrast = TRUE,
+  seed = 123
 )
 
 print(apim_distinguishable_data, n=4)
-
 
 ## ----fit-cross-distinguishable-gaussian, eval = has_glmmTMB-------------------
 apim_distinguishable_model <- glmmTMB::glmmTMB(
@@ -51,23 +53,23 @@ apim_distinguishable_model <- glmmTMB::glmmTMB(
 
     # Gender-specific intercepts
     0 +
-    .dy_is_female_x_male_female +
-    .dy_is_female_x_male_male +
+    .is_female +
+    .is_male +
 
     # Gender-specific actor effects
-    .dy_is_female_x_male_female:.dy_provided_support_actor +
-    .dy_is_female_x_male_male:.dy_provided_support_actor +
+    .is_female:.provided_support_gmc_actor +
+    .is_male:.provided_support_gmc_actor +
 
     # Gender-specific partner effects
-    .dy_is_female_x_male_female:.dy_provided_support_partner +
-    .dy_is_female_x_male_male:.dy_provided_support_partner +
+    .is_female:.provided_support_gmc_partner +
+    .is_male:.provided_support_gmc_partner +
 
     # Dyad-level unstructured random effects represent the two partner
     # residual variances and their covariance when dispformula = ~ 0.
     # This is glmmTMB-specific syntax! `brms` uses different syntax.
     us(0 +
-         .dy_is_female_x_male_female +
-         .dy_is_female_x_male_male
+         .is_female +
+         .is_male
        | coupleID)
 
   , dispformula = ~ 0
@@ -108,28 +110,15 @@ apim_distinguishable_fitted_alt <- sprintf(
 draw_apim_diagram(
   "distinguishable",
   model = apim_distinguishable_model,
-  labels = c(predictor = "Provided support", outcome = "Closeness")
+  labels = c(predictor = "Provided support", outcome = "Closeness"),
+  predictors_centered = TRUE
 )
 
-## ----exchangeable-apim-diagram, echo=FALSE, fig.width=9, fig.height=4.8, out.width="100%", fig.cap="Conceptual cross-sectional APIM for exchangeable dyads. The two members share one intercept, one actor effect, and one partner effect. Their outcome residuals have equal variances, yet still covary within dyads.", fig.alt="Path diagram for an exchangeable cross-sectional APIM. Both outcomes have the same intercept. Each member's predictor has the same actor effect on their own outcome and the same partner effect on the other member's outcome. The two outcome residuals have equal variances and covary."----
-draw_apim_diagram("exchangeable")
+## ----exchangeable-apim-diagram, echo=FALSE, fig.width=9, fig.height=4.8, out.width="100%", fig.cap="Conceptual cross-sectional APIM for exchangeable dyads, with both predictors centered using one pooled grand mean. The two members share one intercept, one actor effect, and one partner effect. Their outcome residuals have equal variances, yet still covary within dyads.", fig.alt="Path diagram for an exchangeable cross-sectional APIM with grand-mean-centered predictors. Both outcomes have the same intercept. Each member's predictor has the same actor effect on their own outcome and the same partner effect on the other member's outcome. The two outcome residuals have equal variances and covary."----
+draw_apim_diagram("exchangeable", predictors_centered = TRUE)
 
-## ----exchangeable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the exchangeable cross-sectional APIM used for the long-format multilevel model. Both members share the same intercept. Each member's own predictor has the shared actor effect, and the other member's predictor has the shared partner effect. The two residual variances are equal and the residuals may covary.", fig.alt="Two-panel path diagram for an exchangeable APIM. Both outcomes have the same intercept. For arbitrary member 1, X 1 is the actor predictor and X 2 is the partner predictor of Y 1. For arbitrary member 2, X 2 is the actor predictor and X 1 is the partner predictor of Y 2. Both panels use the same actor coefficient a and partner coefficient p, and their outcome residuals covary."----
-draw_apim_member_diagram("exchangeable")
-
-## ----prepare-cross-distinguishability-----------------------------------------
-apim_exchangeable_data <- dyadMLM::prepare_dyad_data(
-  dyads_cross,
-  dyad = coupleID,
-  member = personID,
-  role = gender,
-  predictors = provided_support,
-  keep_compositions = "female-male",
-  set_exchangeable_compositions = "female-male",
-  seed = 123
-)
-
-print(apim_exchangeable_data, n = 4)
+## ----exchangeable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the exchangeable cross-sectional APIM used for the long-format multilevel model. Both predictors use one pooled grand-mean reference. The members share the same intercept; each member's own predictor has the shared actor effect, and the other member's predictor has the shared partner effect. The two residual variances are equal and the residuals may covary.", fig.alt="Two-panel path diagram for an exchangeable APIM with grand-mean-centered predictors. Both outcomes have the same intercept. For arbitrary member 1, X 1 is the actor predictor and X 2 is the partner predictor of Y 1. For arbitrary member 2, X 2 is the actor predictor and X 1 is the partner predictor of Y 2. Both panels use the same actor coefficient a and partner coefficient p, and their outcome residuals covary."----
+draw_apim_member_diagram("exchangeable", predictors_centered = TRUE)
 
 ## ----fit-cross-distinguishability, eval = has_glmmTMB-------------------------
 apim_exchangeable_model <- glmmTMB::glmmTMB(
@@ -139,16 +128,16 @@ apim_exchangeable_model <- glmmTMB::glmmTMB(
     1 +
     
     # Pooled single actor and partner effects
-    .dy_provided_support_actor +
-    .dy_provided_support_partner +
+    .provided_support_gmc_actor +
+    .provided_support_gmc_partner +
     
     # Residual variance covariance matrix via the shared/difference
     # specification in two uncorrelated blocks
     us(1 | coupleID) +
-    us(0 + .dy_member_contrast_female_x_male_arbitrary | coupleID),
+    us(0 + .member_contrast_arbitrary | coupleID),
   dispformula = ~ 0,
   family = gaussian(),
-  data = apim_exchangeable_data
+  data = apim_distinguishable_data
 )
 
 summary(apim_exchangeable_model)
@@ -185,11 +174,12 @@ apim_exchangeable_fitted_alt <- sprintf(
 draw_apim_diagram(
   "exchangeable",
   model = apim_exchangeable_model,
-  labels = c(predictor = "Provided support", outcome = "Closeness")
+  labels = c(predictor = "Provided support", outcome = "Closeness"),
+  predictors_centered = TRUE
 )
 
 ## ----compare-cross-distinguishability, eval = has_glmmTMB---------------------
-dyadMLM::compare_nested_glmmTMB_models(
+dyadMLM::compare_nested_models(
   apim_exchangeable_model,
   apim_distinguishable_model
 )
@@ -217,47 +207,95 @@ ild_distinguishable_model <- glmmTMB::glmmTMB(
     0 +
 
     # Role-specific intercepts
-    .dy_is_female_x_male_female +
-    .dy_is_female_x_male_male +
+    .is_female +
+    .is_male +
 
     # Role-specific time trends
-    .dy_is_female_x_male_female:diaryday_gmc +
-    .dy_is_female_x_male_male:diaryday_gmc +
+    .is_female:diaryday_gmc +
+    .is_male:diaryday_gmc +
 
     # Role-specific within-person actor effects
-    .dy_is_female_x_male_female:.dy_provided_support_cwp_actor +
-    .dy_is_female_x_male_male:.dy_provided_support_cwp_actor +
+    .is_female:.provided_support_cwp_actor +
+    .is_male:.provided_support_cwp_actor +
 
     # Role-specific within-person partner effects
-    .dy_is_female_x_male_female:.dy_provided_support_cwp_partner +
-    .dy_is_female_x_male_male:.dy_provided_support_cwp_partner +
+    .is_female:.provided_support_cwp_partner +
+    .is_male:.provided_support_cwp_partner +
 
     # Role-specific between-person actor effects
-    .dy_is_female_x_male_female:.dy_provided_support_cbp_actor +
-    .dy_is_female_x_male_male:.dy_provided_support_cbp_actor +
+    .is_female:.provided_support_cbp_actor +
+    .is_male:.provided_support_cbp_actor +
 
     # Role-specific between-person partner effects
-    .dy_is_female_x_male_female:.dy_provided_support_cbp_partner +
-    .dy_is_female_x_male_male:.dy_provided_support_cbp_partner +
+    .is_female:.provided_support_cbp_partner +
+    .is_male:.provided_support_cbp_partner +
 
     # Stable dyad-level covariance
-    us(0 + .dy_is_female_x_male_female + .dy_is_female_x_male_male | coupleID) +
+    us(0 + .is_female + .is_male | coupleID) +
 
     # Same-occasion covariance
-    us(0 + .dy_is_female_x_male_female + .dy_is_female_x_male_male |
+    us(0 + .is_female + .is_male |
          coupleID:diaryday),
   dispformula = ~ 0,
   family = gaussian(),
   data = ild_distinguishable_data
 )
 
+## ----fit-ild-distinguishable-ar1, eval = has_glmmTMB--------------------------
+ild_distinguishable_ar_model <- glmmTMB::glmmTMB(
+  closeness ~
+    0 +
+
+    # Role-specific intercepts
+    .is_female +
+    .is_male +
+
+    # Role-specific time trends
+    .is_female:diaryday_gmc +
+    .is_male:diaryday_gmc +
+
+    # Role-specific within-person actor effects
+    .is_female:.provided_support_cwp_actor +
+    .is_male:.provided_support_cwp_actor +
+
+    # Role-specific within-person partner effects
+    .is_female:.provided_support_cwp_partner +
+    .is_male:.provided_support_cwp_partner +
+
+    # Role-specific between-person actor effects
+    .is_female:.provided_support_cbp_actor +
+    .is_male:.provided_support_cbp_actor +
+
+    # Role-specific between-person partner effects
+    .is_female:.provided_support_cbp_partner +
+    .is_male:.provided_support_cbp_partner +
+
+    # Stable dyad-level covariance
+    us(0 + .is_female + .is_male | coupleID) +
+
+    # Same-occasion covariance
+    us(0 + .is_female + .is_male |
+         coupleID:diaryday) +
+
+    # Role-specific residual persistence
+    ar1(0 + .is_female:factor(diaryday) | coupleID) +
+    ar1(0 + .is_male:factor(diaryday) | coupleID),
+  dispformula = ~ 0,
+  family = gaussian(),
+  data = ild_distinguishable_data,
+  # Non-default settings help this example converge.
+  control = glmmTMB::glmmTMBControl(profile = TRUE)
+)
+
+glmmTMB::VarCorr(ild_distinguishable_ar_model)
+
 ## ----ild-distinguishable-random-slopes, eval = FALSE--------------------------
 # us(
 #   0 +
-#     .dy_is_female_x_male_female +
-#     .dy_is_female_x_male_male +
-#     .dy_is_female_x_male_female:.dy_provided_support_cwp_actor +
-#     .dy_is_female_x_male_male:.dy_provided_support_cwp_actor
+#     .is_female +
+#     .is_male +
+#     .is_female:.provided_support_cwp_actor +
+#     .is_male:.provided_support_cwp_actor
 #   | coupleID
 # )
 
@@ -277,13 +315,6 @@ ild_apim_data <- dyadMLM::prepare_dyad_data(
 print(ild_apim_data, n = 4)
 
 ## ----fit-ild-exchangeable-apim, eval = has_glmmTMB----------------------------
-# Profile the fixed effects and use BFGS for stable cross-platform optimization.
-ild_apim_control <- glmmTMB::glmmTMBControl(
-  profile = TRUE,
-  optimizer = stats::optim,
-  optArgs = list(method = "BFGS")
-)
-
 ild_apim_model <- glmmTMB::glmmTMB(
   closeness ~
     1 +
@@ -291,54 +322,112 @@ ild_apim_model <- glmmTMB::glmmTMB(
     diaryday +
 
     # Within-person actor and partner effects
-    .dy_provided_support_cwp_actor +
-    .dy_provided_support_cwp_partner +
+    .provided_support_cwp_actor +
+    .provided_support_cwp_partner +
 
     # Between-person actor and partner effects
-    .dy_provided_support_cbp_actor +
-    .dy_provided_support_cbp_partner +
+    .provided_support_cbp_actor +
+    .provided_support_cbp_partner +
 
-    # Stable exchangeable dyad-level covariance with actor random slopes
-    us(1 + .dy_provided_support_cwp_actor | coupleID) + # shared intercept and slope
-    us(0 + .dy_member_contrast_female_x_female_arbitrary + # difference intercept
-         .dy_member_contrast_female_x_female_arbitrary:
-           .dy_provided_support_cwp_actor                       # difference slope
-       | coupleID) +
+    # Stable exchangeable dyad-level covariance
+    us(1 | coupleID) +
+    us(0 + .member_contrast_arbitrary | coupleID) +
 
     # Same-occasion exchangeable covariance
     us(1 | coupleID:diaryday) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID:diaryday)
+    us(0 + .member_contrast_arbitrary | coupleID:diaryday)
 
   , dispformula = ~ 0
   , family = gaussian()
   , data = ild_apim_data
-  , control = ild_apim_control
 )
 
 summary(ild_apim_model)
 
+## ----fit-ild-exchangeable-ar1, eval = has_glmmTMB-----------------------------
+ild_exchangeable_ar_model <- glmmTMB::glmmTMB(
+  closeness ~
+    1 +
+
+    diaryday +
+
+    # Within-person actor and partner effects
+    .provided_support_cwp_actor +
+    .provided_support_cwp_partner +
+
+    # Between-person actor and partner effects
+    .provided_support_cbp_actor +
+    .provided_support_cbp_partner +
+
+    # Stable exchangeable dyad-level covariance
+    us(1 | coupleID) +
+    us(0 + .member_contrast_arbitrary | coupleID) +
+
+    # Same-occasion exchangeable covariance
+    us(1 | coupleID:diaryday) +
+    us(0 + .member_contrast_arbitrary | coupleID:diaryday) +
+
+    # Pooled residual persistence across member series
+    ar1(0 + factor(diaryday) | coupleID:personID),
+  dispformula = ~ 0,
+  family = gaussian(),
+  data = ild_apim_data,
+  # Non-default settings help this example converge.
+  control = glmmTMB::glmmTMBControl(profile = TRUE)
+)
+
+glmmTMB::VarCorr(ild_exchangeable_ar_model)
+
 ## ----backtransform-ild-exchangeable-apim, eval = has_glmmTMB------------------
 
-recovered_covariance <- dyadMLM::recover_exchangeable_covariance(ild_apim_model)
+recovered_covariance <- dyadMLM::recover_exchangeable_covariance(
+  ild_exchangeable_ar_model
+)
 
 print(recovered_covariance)
 
 
-## ----fit-ild-no-contrast-slope, eval = has_glmmTMB----------------------------
-ild_apim_no_contrast_slope <- update(
+## ----fit-ild-exchangeable-random-slopes, eval = has_glmmTMB-------------------
+ild_apim_random_slope_model <- update(
   ild_apim_model,
   formula = . ~ . -
+    us(1 | coupleID) -
+    us(0 + .member_contrast_arbitrary | coupleID) +
+    us(1 + .provided_support_cwp_actor | coupleID) +
     us(0 +
-         .dy_member_contrast_female_x_female_arbitrary +
-         .dy_member_contrast_female_x_female_arbitrary:
-           .dy_provided_support_cwp_actor
-       | coupleID) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID)
+         .member_contrast_arbitrary +
+         .member_contrast_arbitrary:
+           .provided_support_cwp_actor
+       | coupleID),
+  # Non-default settings help this example converge.
+  control = glmmTMB::glmmTMBControl(
+    profile = TRUE,
+    optimizer = stats::optim,
+    optArgs = list(method = "BFGS")
+  )
 )
 
-dyadMLM::compare_nested_glmmTMB_models(
+random_slope_covariance <- dyadMLM::recover_exchangeable_covariance(
+  ild_apim_random_slope_model
+)
+
+print(random_slope_covariance)
+
+## ----fit-ild-no-contrast-slope, eval = has_glmmTMB----------------------------
+ild_apim_no_contrast_slope <- update(
+  ild_apim_random_slope_model,
+  formula = . ~ . -
+    us(0 +
+         .member_contrast_arbitrary +
+         .member_contrast_arbitrary:
+           .provided_support_cwp_actor
+       | coupleID) +
+    us(0 + .member_contrast_arbitrary | coupleID)
+)
+
+dyadMLM::compare_nested_models(
   ild_apim_no_contrast_slope,
-  ild_apim_model
+  ild_apim_random_slope_model
 )
 
 ## ----backtransform-ild-no-contrast-slope, eval = has_glmmTMB------------------
@@ -347,11 +436,11 @@ no_contrast_slope_covariance <- dyadMLM::recover_exchangeable_covariance(
   block_pairings = list(
     dyad = list(
       shared_block =
-        "us(1 + .dy_provided_support_cwp_actor | coupleID)",
+        "us(1 + .provided_support_cwp_actor | coupleID)",
       difference_block =
-        "us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID)",
+        "us(0 + .member_contrast_arbitrary | coupleID)",
       difference_indicator =
-        ".dy_member_contrast_female_x_female_arbitrary"
+        ".member_contrast_arbitrary"
     )
   )
 )
@@ -360,18 +449,18 @@ print(no_contrast_slope_covariance, representation = "sdcor")
 
 ## ----fit-ild-no-contrast-block, eval = has_glmmTMB----------------------------
 ild_apim_no_contrast_block <- update(
-  ild_apim_model,
+  ild_apim_random_slope_model,
   formula = . ~ . -
     us(0 +
-         .dy_member_contrast_female_x_female_arbitrary +
-         .dy_member_contrast_female_x_female_arbitrary:
-           .dy_provided_support_cwp_actor
+         .member_contrast_arbitrary +
+         .member_contrast_arbitrary:
+           .provided_support_cwp_actor
        | coupleID)
 )
 
-dyadMLM::compare_nested_glmmTMB_models(
+dyadMLM::compare_nested_models(
   ild_apim_no_contrast_block,
-  ild_apim_model
+  ild_apim_random_slope_model
 )
 
 ## ----backtransform-ild-no-contrast-block, eval = has_glmmTMB------------------
@@ -380,10 +469,10 @@ no_contrast_block_covariance <- dyadMLM::recover_exchangeable_covariance(
   block_pairings = list(
     dyad = list(
       shared_block =
-        "us(1 + .dy_provided_support_cwp_actor | coupleID)",
+        "us(1 + .provided_support_cwp_actor | coupleID)",
       difference_block = NULL,
       difference_indicator =
-        ".dy_member_contrast_female_x_female_arbitrary"
+        ".member_contrast_arbitrary"
     )
   )
 )
@@ -405,31 +494,35 @@ ild_apim_data_dynamic <- dyadMLM::prepare_dyad_data(
   seed = 123
 )
 
-## ----fit-ild-stability-influence, eval = has_glmmTMB--------------------------
-stability_influence <- glmmTMB::glmmTMB(
-  closeness ~ 1 +
-
-    # Stability (actor effect across time)
-    .dy_closeness_actor_lag1 +
-
-    # Influence (partner effect across time)
-    .dy_closeness_partner_lag1 +
-
-    # Linear time trend
-    diaryday +
-
-    # Stable exchangeable dyad-level covariance
-    us(1 | coupleID) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID) +
-
-    # Same-day exchangeable dyad-level covariance
-    us(1 | coupleID:diaryday) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID:diaryday)
-
-  , dispformula = ~ 0
-  , family = gaussian()
-  , data = ild_apim_data_dynamic
-)
-
-summary(stability_influence)
+## ----specify-ild-lagged-outcomes, eval = FALSE--------------------------------
+# lagged_outcome_example <- glmmTMB::glmmTMB(
+#   closeness ~ 1 +
+# 
+#     # Own-outcome lag (stability association)
+#     .closeness_actor_lag1 +
+# 
+#     # Partner-outcome lag association
+#     .closeness_partner_lag1 +
+# 
+#     # Linear time trend
+#     diaryday +
+# 
+#     # Stable exchangeable dyad-level covariance
+#     us(1 | coupleID) +
+#     us(0 + .member_contrast_arbitrary | coupleID) +
+# 
+#     # Same-day exchangeable dyad-level covariance
+#     us(1 | coupleID:diaryday) +
+#     us(0 + .member_contrast_arbitrary | coupleID:diaryday)
+# 
+#   , dispformula = ~ 0
+#   , family = gaussian()
+#   , data = ild_apim_data_dynamic
+#   # Non-default settings help this example converge.
+#   , control = glmmTMB::glmmTMBControl(
+#       profile = TRUE,
+#       optimizer = stats::optim,
+#       optArgs = list(method = "BFGS")
+#     )
+# )
 

@@ -368,7 +368,7 @@ test_that("brms ignores non-mean random effects", {
 })
 
 test_that("automatic matching aligns groups and coefficient order", {
-  marker <- ".dy_member_contrast_assumed_exchangeable_arbitrary"
+  marker <- ".member_contrast_assumed_exchangeable_arbitrary"
   blocks <- list(
     rescov_test_block("coupleID", c("time", "(Intercept)"), "shared"),
     rescov_test_block(
@@ -413,14 +413,33 @@ test_that("automatic matching aligns groups and coefficient order", {
   }
 })
 
+test_that("automatic matching recognizes compact exchangeable columns", {
+  shared_indicator <- paste0(dyad_retained_prefix, "is_exchangeable")
+  difference_indicator <- paste0(
+    dyad_retained_prefix,
+    "member_contrast_arbitrary"
+  )
+  blocks <- list(
+    rescov_test_block("coupleID", shared_indicator, "shared"),
+    rescov_test_block("coupleID", difference_indicator, "difference")
+  )
+
+  pair <- match_exchangeable_residual_blocks(blocks)[[1L]]
+
+  expect_equal(pair$shared_block_index, 1L)
+  expect_equal(pair$difference_block_index, 2L)
+  expect_equal(pair$shared_indicator, shared_indicator)
+  expect_equal(pair$difference_indicator, difference_indicator)
+})
+
 test_that("automatic matching handles compositions and grouping levels", {
-  same_idiff <- ".dy_member_contrast_same_sex_arbitrary"
-  friend_idiff <- ".dy_member_contrast_friends_arbitrary"
+  same_idiff <- ".member_contrast_same_sex_arbitrary"
+  friend_idiff <- ".member_contrast_friends_arbitrary"
   blocks <- list(
     rescov_test_block("coupleID", "(Intercept)", "generic"),
-    rescov_test_block("coupleID", ".dy_is_same_sex", "same shared"),
+    rescov_test_block("coupleID", ".is_same_sex", "same shared"),
     rescov_test_block("coupleID", same_idiff, "same difference"),
-    rescov_test_block("coupleID", ".dy_is_friends", "friend shared"),
+    rescov_test_block("coupleID", ".is_friends", "friend shared"),
     rescov_test_block("coupleID", friend_idiff, "friend difference")
   )
 
@@ -437,7 +456,7 @@ test_that("automatic matching handles compositions and grouping levels", {
   )
   expect_equal(
     unlist(lapply(pairs, `[[`, "shared_indicator"), use.names = FALSE),
-    c(".dy_is_same_sex", ".dy_is_friends")
+    c(".is_same_sex", ".is_friends")
   )
 
   repeated <- list(
@@ -458,12 +477,18 @@ test_that("automatic matching handles compositions and grouping levels", {
 })
 
 test_that("automatic matching is conservative about missing and ambiguous blocks", {
-  marker <- ".dy_member_contrast_assumed_exchangeable_arbitrary"
+  marker <- ".member_contrast_assumed_exchangeable_arbitrary"
+
+  expect_false(
+    is_generated_exchangeable_difference_indicator(
+      ".member_contrast__arbitrary"
+    )
+  )
 
   expect_error(
     find_exchangeable_difference_indicator(c(
-      ".dy_member_contrast_friends_arbitrary",
-      ".dy_member_contrast_coworkers_arbitrary"
+      ".member_contrast_friends_arbitrary",
+      ".member_contrast_coworkers_arbitrary"
     )),
     "more than one generated difference indicator",
     fixed = TRUE
@@ -639,7 +664,7 @@ test_that("supplied exact pairs align partial and custom-named blocks", {
 })
 
 test_that("supplied exact pairs support wholly omitted blocks", {
-  marker <- ".dy_member_contrast_assumed_exchangeable_arbitrary"
+  marker <- ".member_contrast_assumed_exchangeable_arbitrary"
   shared_covariance <- rescov_test_covariance(1:2)
   difference_covariance <- rescov_test_covariance(3:4)
   blocks <- list(
@@ -961,7 +986,7 @@ test_that("omitted blocks are checked without rejecting disjoint pairs", {
 })
 
 test_that("model-style selectors preserve covariance structures", {
-  marker <- ".dy_member_contrast_assumed_exchangeable_arbitrary"
+  marker <- ".member_contrast_assumed_exchangeable_arbitrary"
   blocks <- list(
     rescov_test_block(
       "coupleID",
@@ -1076,33 +1101,6 @@ test_that("block pairing names are stable, partial, and unique", {
     "Duplicated name(s): pair_2",
     fixed = TRUE
   )
-})
-
-test_that("automatic matching recognizes new and legacy member contrasts", {
-  new_indicator <- ".dy_member_contrast_assumed_exchangeable_arbitrary"
-  legacy_indicator <- ".dy_diff_assumed_exchangeable_arbitrary"
-  expect_identical(
-    find_exchangeable_difference_indicator(new_indicator),
-    new_indicator
-  )
-  expect_identical(
-    find_exchangeable_difference_indicator(legacy_indicator),
-    legacy_indicator
-  )
-
-  for (indicator in c(new_indicator, legacy_indicator)) {
-    blocks <- list(
-      rescov_test_block("coupleID", "(Intercept)", "(1 | coupleID)"),
-      rescov_test_block(
-        "coupleID",
-        indicator,
-        paste0("(0 + ", indicator, " | coupleID)")
-      )
-    )
-    matched <- match_exchangeable_residual_blocks(blocks)
-    expect_length(matched, 1L)
-    expect_identical(matched[[1L]]$difference_indicator, indicator)
-  }
 })
 
 test_that("supplied pair specifications fail clearly", {
@@ -1425,6 +1423,18 @@ test_that("fitted-row validation protects the exchangeable coding", {
     "IDIFF",
     "1"
   ))
+  short_member_contrast <- paste0(
+    dyad_retained_prefix,
+    "member_contrast_arbitrary"
+  )
+  short_coding_data <- data.frame(value = c(-1, 1))
+  names(short_coding_data) <- short_member_contrast
+  expect_no_warning(validate_exchangeable_coding(
+    short_coding_data,
+    short_member_contrast,
+    "1",
+    group_name = "coupleID"
+  ))
   expect_warning(
     validate_exchangeable_coding(
       data.frame(other = 1:2),
@@ -1521,7 +1531,7 @@ test_that("fitted-row validation protects the exchangeable coding", {
     fixed = TRUE
   )
 
-  marker <- ".dy_member_contrast_same_sex_arbitrary"
+  marker <- ".member_contrast_same_sex_arbitrary"
   generic_blocks <- list(
     rescov_test_block("coupleID", "(Intercept)", "generic shared"),
     rescov_test_block("coupleID", marker, "difference")
@@ -1655,7 +1665,7 @@ test_that("residual-level warnings explain brms, omissions, and slopes", {
   expect_false(grepl("Pair `first`", warnings[[2L]], fixed = TRUE))
 
   mixed_pair <- pair
-  mixed_pair$shared_indicator <- ".dy_is_same_sex"
+  mixed_pair$shared_indicator <- ".is_same_sex"
   expect_warning(
     warn_about_exchangeable_residual_level(
       extracted,
@@ -1719,7 +1729,7 @@ test_that("residual-level warnings explain brms, omissions, and slopes", {
 test_that("the public function returns member-level glmmTMB matrices", {
   skip_if_not_installed("glmmTMB")
 
-  marker <- ".dy_member_contrast_assumed_exchangeable_arbitrary"
+  marker <- ".member_contrast_assumed_exchangeable_arbitrary"
   data <- expand.grid(member = c(-1, 1), coupleID = seq_len(30))
   data$coupleID <- factor(data$coupleID)
   data[[marker]] <- data$member
@@ -1728,7 +1738,7 @@ test_that("the public function returns member-level glmmTMB matrices", {
 
   model <- suppressWarnings(glmmTMB::glmmTMB(
     outcome ~ 1 + (1 | coupleID) +
-      (0 + .dy_member_contrast_assumed_exchangeable_arbitrary || coupleID),
+      (0 + .member_contrast_assumed_exchangeable_arbitrary || coupleID),
     dispformula = ~0,
     data = data
   ))
@@ -1739,7 +1749,7 @@ test_that("the public function returns member-level glmmTMB matrices", {
   member_variance <- shared_variance + difference_variance
   member_covariance <- shared_variance - difference_variance
 
-  expect_s3_class(result, "exchangeable_rescov")
+  expect_s3_class(result, "exchangeable_covariance")
   expect_length(result, 1L)
   expect_named(
     result[[1L]],
@@ -1770,7 +1780,95 @@ test_that("the public function returns member-level glmmTMB matrices", {
   expect_identical(result[[1L]]$difference_term, extracted$blocks[[2L]]$term)
 })
 
-test_that("the public function retains brms draws and labels omitted blocks", {
+test_that("the public function returns fitted link-scale covariance for Poisson models", {
+  skip_if_not_installed("glmmTMB")
+
+  marker <- ".member_contrast_assumed_exchangeable_arbitrary"
+  n_dyads <- 300L
+  data <- expand.grid(member = c(-1, 1), coupleID = seq_len(n_dyads))
+  data$coupleID <- factor(data$coupleID)
+  data[[marker]] <- data$member
+
+  set.seed(20260811)
+  shared_effect <- rep(stats::rnorm(n_dyads, sd = 0.45), each = 2L)
+  difference_effect <- rep(stats::rnorm(n_dyads, sd = 0.25), each = 2L)
+  linear_predictor <- 1.4 + shared_effect + data[[marker]] * difference_effect
+  data$count <- stats::rpois(nrow(data), lambda = exp(linear_predictor))
+
+  model <- glmmTMB::glmmTMB(
+    count ~ 1 + (1 | coupleID) +
+      (0 + .member_contrast_assumed_exchangeable_arbitrary || coupleID),
+    family = poisson(),
+    data = data
+  )
+
+  expect_identical(model$fit$convergence, 0L)
+  expect_true(model$sdr$pdHess)
+
+  result <- recover_exchangeable_covariance(model)
+  extracted <- glmmTMB_extract_exchangeable_residual_blocks(model)
+  shared_variance <- extracted$blocks[[1L]]$covariance[1L, 1L, 1L]
+  difference_variance <- extracted$blocks[[2L]]$covariance[1L, 1L, 1L]
+  expected_varcov <- matrix(
+    c(
+      shared_variance + difference_variance,
+      shared_variance - difference_variance,
+      shared_variance - difference_variance,
+      shared_variance + difference_variance
+    ),
+    2L
+  )
+
+  expect_s3_class(result, "exchangeable_covariance")
+  expect_equal(unname(result[[1L]]$varcov), expected_varcov)
+})
+
+test_that("fitted covariance recovery allows some one-sided groups", {
+  skip_if_not_installed("glmmTMB")
+
+  model_data <- data.frame(
+    coupleID = factor(rep(seq_len(40L), each = 2L)),
+    IDIFF = rep(c(-1, 1), 40L)
+  )
+  couple_index <- as.integer(model_data$coupleID)
+  set.seed(902)
+  shared_effect <- stats::rnorm(40L, sd = 1)
+  difference_effect <- stats::rnorm(40L, sd = 0.5)
+  model_data$outcome <- shared_effect[couple_index] +
+    model_data$IDIFF * difference_effect[couple_index]
+  model_data$outcome[couple_index <= 3L & model_data$IDIFF == 1] <- NA_real_
+
+  model <- suppressWarnings(glmmTMB::glmmTMB(
+    outcome ~ 1 +
+      us(1 | coupleID) +
+      us(0 + IDIFF | coupleID),
+    dispformula = ~0,
+    data = model_data
+  ))
+
+  expect_identical(model$fit$convergence, 0L)
+  expect_true(model$sdr$pdHess)
+  expect_equal(nrow(model$frame), 77L)
+  expect_warning(
+    result <- recover_exchangeable_covariance(
+      model,
+      block_pairings = list(
+        dyad = list(
+          shared_block = "us(1 | coupleID)",
+          difference_block = "us(0 + IDIFF | coupleID)",
+          difference_indicator = "IDIFF"
+        )
+      )
+    ),
+    "3 of 40 supported fitted `coupleID` groups do not contain both -1 and +1",
+    fixed = TRUE
+  )
+
+  expect_s3_class(result, "exchangeable_covariance")
+  expect_true(all(is.finite(result[["dyad"]]$varcov)))
+})
+
+test_that("the public function can retain brms draws and labels omitted blocks", {
   data <- data.frame(outcome = 1:4, IDIFF = rep(c(-1, 1), 2L))
   model <- stats::lm(outcome ~ IDIFF, data = data)
   shared_draws <- array(c(1.2, 0), dim = c(2, 1, 1))
@@ -1797,6 +1895,7 @@ test_that("the public function retains brms draws and labels omitted blocks", {
     result <- testthat::with_mocked_bindings(
       recover_exchangeable_covariance(
         model,
+        posterior = "draws",
         block_pairings = list(
           shared_only = list(
             shared_block = "(1 | coupleID)",
@@ -1817,7 +1916,7 @@ test_that("the public function retains brms draws and labels omitted blocks", {
     fixed = TRUE
   )
 
-  expect_s3_class(result, "exchangeable_rescov")
+  expect_s3_class(result, "exchangeable_covariance")
   expect_length(result, 2L)
   expect_equal(dim(result[[1L]]$varcov), c(2L, 2L, 2L))
   expect_equal(dim(result[[1L]]$sdcor), c(2L, 2L, 2L))
@@ -1835,6 +1934,63 @@ test_that("the public function retains brms draws and labels omitted blocks", {
   expect_named(result, c("shared_only", "difference_only"))
   expect_null(result[[1L]]$difference_term)
   expect_null(result[[2L]]$shared_term)
+})
+
+test_that("brms results return point-estimate matrices by default", {
+  data <- data.frame(outcome = 1:4, IDIFF = rep(c(-1, 1), 2L))
+  model <- stats::lm(outcome ~ IDIFF, data = data)
+  shared_draws <- array(c(1, 4, 9), dim = c(3, 1, 1))
+  extracted <- list(
+    backend = "brms",
+    blocks = list(rescov_test_block(
+      "coupleID",
+      "(Intercept)",
+      "(1 | coupleID)",
+      shared_draws
+    ))
+  )
+  pairing <- list(
+    shared_block = "(1 | coupleID)",
+    difference_block = NULL,
+    difference_indicator = "IDIFF"
+  )
+
+  result <- testthat::with_mocked_bindings(
+    recover_exchangeable_covariance(
+      model,
+      block_pairings = pairing
+    ),
+    extract_exchangeable_residual_blocks = function(model) extracted,
+    .package = "dyadMLM"
+  )
+  median_result <- testthat::with_mocked_bindings(
+    recover_exchangeable_covariance(
+      model,
+      block_pairings = pairing,
+      posterior = "median"
+    ),
+    extract_exchangeable_residual_blocks = function(model) extracted,
+    .package = "dyadMLM"
+  )
+
+  expect_true(is.matrix(result[[1L]]$varcov))
+  expect_true(is.matrix(result[[1L]]$sdcor))
+  expect_equal(
+    unname(result[[1L]]$varcov),
+    matrix(mean(c(1, 4, 9)), 2L, 2L)
+  )
+  expect_equal(
+    unname(result[[1L]]$sdcor),
+    matrix(c(2, 1, 1, 2), 2L)
+  )
+  expect_equal(
+    unname(median_result[[1L]]$varcov),
+    matrix(4, 2L, 2L)
+  )
+  expect_equal(
+    unname(median_result[[1L]]$sdcor),
+    matrix(c(2, 1, 1, 2), 2L)
+  )
 })
 
 test_that("exchangeable covariance results print structured pairings", {
@@ -1858,11 +2014,16 @@ test_that("exchangeable covariance results print structured pairings", {
       varcov = varcov,
       sdcor = sdcor
     )),
-    class = c("exchangeable_rescov", "list")
+    class = c("exchangeable_covariance", "list")
   )
 
   printed <- capture.output(returned <- print(result))
   expect_identical(returned, result)
+  expect_true(any(grepl(
+    "Recovered exchangeable member-level covariance",
+    printed,
+    fixed = TRUE
+  )))
   expect_true(any(grepl("Shared:     us(1 | coupleID)", printed, fixed = TRUE)))
   expect_true(any(grepl(
     "Difference: us(0 + IDIFF | coupleID)",
@@ -1905,7 +2066,7 @@ test_that("exchangeable covariance results print structured pairings", {
 
   multiple <- structure(
     c(unclass(result), unclass(result)),
-    class = c("exchangeable_rescov", "list")
+    class = c("exchangeable_covariance", "list")
   )
   names(multiple) <- c(
     "dyad",
@@ -1915,7 +2076,7 @@ test_that("exchangeable covariance results print structured pairings", {
   multiple[[2L]]$difference_term <- "us(0 + IDIFF | familyID)"
   multiple_printed <- capture.output(print(multiple, representation = "varcov"))
   expect_true(any(grepl(
-    "Exchangeable residual covariances (2 block pairs)",
+    "Recovered exchangeable member-level covariances (2 block pairs)",
     multiple_printed,
     fixed = TRUE
   )))
@@ -1938,7 +2099,7 @@ test_that("printing brms results does not dump posterior draw arrays", {
         sdcor = draws
       )
     ),
-    class = c("exchangeable_rescov", "list")
+    class = c("exchangeable_covariance", "list")
   )
 
   printed <- capture.output(print(result, representation = "sdcor"))

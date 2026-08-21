@@ -4,7 +4,11 @@
 \alias{recover_exchangeable_covariance}
 \title{Recover member-level residual covariance from exchangeable random-effect blocks}
 \usage{
-recover_exchangeable_covariance(model, block_pairings = NULL)
+recover_exchangeable_covariance(
+  model,
+  block_pairings = NULL,
+  posterior = c("mean", "median", "draws")
+)
 }
 \arguments{
 \item{model}{A fitted \code{glmmTMB} or single-response \code{brmsfit} model. For
@@ -28,9 +32,13 @@ needed only for composition-specific blocks in mixed-dyad models. It
 defaults to \code{"1"}, meaning that every fitted row belongs to the pair and
 an ordinary intercept is the shared intercept coordinate.
 }}
+
+\item{posterior}{For \code{brms} models, return posterior \code{"mean"} matrices
+(default), \code{"median"} matrices, or full posterior \code{"draws"}. Ignored for
+\code{glmmTMB} models.}
 }
 \value{
-An \code{exchangeable_rescov} object: a named list with one element per
+An \code{exchangeable_covariance} object: a named list with one element per
 matched block pairing. Each element contains \code{shared_term} and
 \code{difference_term} (each a fitted term string or \code{NULL}), plus the member-level
 variance-covariance matrix in \code{varcov} and its standard-deviation/correlation
@@ -39,8 +47,9 @@ correlations off the diagonal. Covariance dimension labels \code{member_1} and
 \code{member_2} denote arbitrary exchangeable positions, not substantive roles
 or encodings. Caller-supplied outer names are preserved; unnamed pairings
 receive stable names \code{pair_1}, \code{pair_2}, and so on in resolved order.
-For \code{glmmTMB}, \code{varcov} and \code{sdcor} are matrices. For \code{brms}, they
-are posterior-draw by coefficient by coefficient arrays.
+\code{varcov} and \code{sdcor} are matrices, except when \code{posterior = "draws"} for a
+\code{brms} model, where they are draw by coefficient by coefficient arrays.
+\code{brms} quantities are transformed draw by draw before summarizing.
 }
 \description{
 Back-transforms covariance matrices from paired shared and member-difference
@@ -52,9 +61,9 @@ derivation, and interpretation, see the
 \href{https://pascal-kueng.github.io/dyadMLM/articles/apim.html#exchangeable-residual-structure}{exchangeable APIM vignette}.
 }
 \details{
-Automatic matching recognizes exact \verb{.dy_member_contrast_*_arbitrary} and
-legacy \verb{.dy_diff_*_arbitrary} coefficient names
-and first looks for the corresponding \verb{.dy_is_*} shared block. It requires
+Automatic matching recognizes the compact \code{.member_contrast_arbitrary} and
+composition-qualified \verb{.member_contrast_*_arbitrary} names. It first looks
+for the corresponding \verb{.is_*} shared block. It requires
 the two blocks to use the same grouping factor and the same underlying
 terms. Most models fitted with \code{dyadMLM}-generated columns therefore need
 only:
@@ -87,15 +96,15 @@ time slope and the same-occasion partner residual covariance:
   block_pairings = list(
     dyad = list(
       shared_block = "(1 + diaryday | coupleID)",
-      difference_block = "(0 + .dy_member_contrast_assumed_exchangeable_arbitrary | coupleID)",
+      difference_block = "(0 + .member_contrast_arbitrary | coupleID)",
       difference_indicator =
-        ".dy_member_contrast_assumed_exchangeable_arbitrary"
+        ".member_contrast_arbitrary"
     ),
     same_occasion = list(
       shared_block = "(1 | coupleID:diaryday)",
-      difference_block = "(0 + .dy_member_contrast_assumed_exchangeable_arbitrary | coupleID:diaryday)",
+      difference_block = "(0 + .member_contrast_arbitrary | coupleID:diaryday)",
       difference_indicator =
-        ".dy_member_contrast_assumed_exchangeable_arbitrary"
+        ".member_contrast_arbitrary"
     )
   )
 )
@@ -197,7 +206,7 @@ if (requireNamespace("glmmTMB", quietly = TRUE)) {
   model <- glmmTMB::glmmTMB(
     closeness ~ 1 +
       us(1 | coupleID) +
-      us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID),
+      us(0 + .member_contrast_arbitrary | coupleID),
     dispformula = ~ 0,
     data = example_data
   )

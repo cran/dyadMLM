@@ -1,12 +1,33 @@
 #' @export
 print.dyadMLM_data <- function(x, ...) {
-  meta <- attr(x, "dyadMLM")
+  print_dyadMLM_header(x)
 
-  cat(pillar::style_subtle("# dyadMLM data\n"))
+  meta <- attr(x, "dyadMLM")
+  cat("# Added columns:\n")
+  print_added_columns(added_columns_for_print(x, meta))
+  cat("#\n")
+
+  modified <- x
+  class(modified) <- class(modified)[class(modified) != "dyadMLM_data"]
+  print(modified, ...)
+
+  # return original unchanged tibble
+  invisible(x)
+}
+
+print_dyadMLM_header <- function(x, title = "dyadMLM data") {
+  meta <- attr(x, "dyadMLM")
+  current_n_dyads <- if (meta$dyad %in% names(x)) {
+    dplyr::n_distinct(x[[meta$dyad]], na.rm = TRUE)
+  } else {
+    "unavailable"
+  }
+
+  cat(pillar::style_subtle(paste0("# ", title, "\n")))
   print_wrapped_comment_fields(
     fields = c(
       paste0("Rows: ", nrow(x)),
-      paste0("Dyads: ", meta$n_dyads),
+      paste0("Dyads: ", current_n_dyads),
       paste0("Intensive longitudinal: ", ifelse(meta$longitudinal, "yes", "no"))
     ),
     sep = " | ",
@@ -61,18 +82,21 @@ print.dyadMLM_data <- function(x, ...) {
     }
   }
 
-  print_dyad_compositions(meta$dyad_compositions)
+  if (!is.null(meta$dyad_compositions) && nrow(meta$dyad_compositions) > 0) {
+    current_dyad_compositions <- dyad_compositions_with_current_counts(x)
 
-  cat("# Added columns:\n")
-  print_added_columns(added_columns_for_print(x, meta))
-  cat("#\n")
-
-  modified <- x
-  class(modified) <- class(modified)[class(modified) != "dyadMLM_data"]
-  print(modified, ...)
-
-  # return original unchanged tibble
-  invisible(x)
+    if (is.null(current_dyad_compositions)) {
+      print_wrapped_comment_fields(
+        label = "Dyad compositions",
+        fields = "unavailable because required columns are missing",
+        style = "subtle"
+      )
+      cat(pillar::style_subtle("#\n"))
+    } else {
+      print_dyad_compositions(current_dyad_compositions)
+    }
+  }
+  invisible(NULL)
 }
 
 print_dyad_compositions <- function(dyad_compositions) {
@@ -126,27 +150,9 @@ print_dyad_compositions <- function(dyad_compositions) {
 }
 
 added_columns_for_print <- function(x, meta) {
-  fixed_added_columns <- tibble::tribble(
-    ~column_pattern,        ~description,
-    ".dy_composition",       "inferred dyad composition",
-    ".dy_composition_role",  "composition-specific member role",
-    ".dy_is_{comp-role}",    "composition-role indicator columns",
-    ".dy_member_contrast_{comp}_arbitrary", "composition-specific member contrasts with arbitrary direction; 0 for distinguishable dyads or other exchangeable compositions"
-  )
-  show_fixed_added_columns <- c(
-    dyad_composition_col %in% names(x),
-    dyad_composition_role_col %in% names(x),
-    any(startsWith(names(x), paste0(dyad_reserved_prefix, "is_"))),
-    any(startsWith(
-      names(x),
-      paste0(dyad_reserved_prefix, "member_contrast_")
-    ))
-  )
-  added_columns <- fixed_added_columns[show_fixed_added_columns, ]
-
   # Users may remove generated columns while keeping the dyadMLM metadata.
-  # Only advertise generated model columns that are still present in the data.
-  generated_column_specs <- dyad_generated_columns(meta) |>
+  # Only advertise generated columns that are still present in the data.
+  dyad_generated_columns(meta) |>
     dplyr::filter(.data$column %in% names(x)) |>
     # Avoid repeated descriptions when several generated columns share a family.
     dplyr::distinct(
@@ -154,16 +160,8 @@ added_columns_for_print <- function(x, meta) {
       .data$column_pattern,
       .data$description
     ) |>
-    dplyr::arrange(.data$print_order)
-
-  if (nrow(generated_column_specs) > 0) {
-    added_columns <- dplyr::bind_rows(
-      added_columns,
-      generated_column_specs[, c("column_pattern", "description")]
-    )
-  }
-
-  added_columns
+    dplyr::arrange(.data$print_order) |>
+    dplyr::select("column_pattern", "description")
 }
 
 print_added_columns <- function(added_columns) {

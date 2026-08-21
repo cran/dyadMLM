@@ -36,6 +36,7 @@ cross_exchangeable_data <- dyadMLM::prepare_dyad_data(
   predictors = provided_support,
   # Create both APIM and DIM columns for comparison.
   model_types = c("apim", "dim"),
+  add_apim_gmc_predictors = TRUE,
   # All three observed compositions in `dyads_cross` are detected and retained by
   # default. This example focuses on `female-female` dyads, so we restrict the
   # analysis here.
@@ -61,14 +62,14 @@ dim_1 <- glmmTMB::glmmTMB(
     1 +
 
     # Between-dyad effect
-    .dy_provided_support_dyad_mean_gmc +
+    .provided_support_dyad_mean_gmc +
 
     # Within-dyad effect
-    .dy_provided_support_within_dyad_dev +
+    .provided_support_within_dyad_dev +
 
     # Residual Gaussian covariance structure
     us(1 | coupleID) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID)
+    us(0 + .member_contrast_arbitrary | coupleID)
   , dispformula = ~ 0
   , family = gaussian()
   , data = cross_exchangeable_data
@@ -107,13 +108,13 @@ apim_1 <- glmmTMB::glmmTMB(
   closeness ~ 1 +
 
     # Fixed effects APIM
-    .dy_provided_support_actor + .dy_provided_support_partner +
+    .provided_support_gmc_actor + .provided_support_gmc_partner +
 
     # Since both models are equivalent, the same random-effects structure
     # can be used. See the APIM vignette to learn how to back-transform
     # these blocks to a full actor-partner covariance matrix.
     us(1 | coupleID) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID)
+    us(0 + .member_contrast_arbitrary | coupleID)
   , dispformula = ~ 0
   , family = gaussian()
   , data = cross_exchangeable_data
@@ -132,14 +133,17 @@ data.frame(
 apim_coef <- glmmTMB::fixef(apim_1)$cond
 dim_coef <- glmmTMB::fixef(dim_1)$cond
 
-b_actor <- apim_coef[[".dy_provided_support_actor"]]
-b_partner <- apim_coef[[".dy_provided_support_partner"]]
+b0_apim <- apim_coef[["(Intercept)"]]
+b_actor <- apim_coef[[".provided_support_gmc_actor"]]
+b_partner <- apim_coef[[".provided_support_gmc_partner"]]
 
-b_mean <- dim_coef[[".dy_provided_support_dyad_mean_gmc"]]
-b_dev <- dim_coef[[".dy_provided_support_within_dyad_dev"]]
+b0_dim <- dim_coef[["(Intercept)"]]
+b_mean <- dim_coef[[".provided_support_dyad_mean_gmc"]]
+b_dev <- dim_coef[[".provided_support_within_dyad_dev"]]
 
 
 cat("From APIM model:\n",
+     "  intercept:                     ", round(b0_apim, 3), "\n",
      "  actor effect:                  ", round(b_actor, 3), "\n",
      "  partner effect:                ", round(b_partner, 3), "\n\n",
 
@@ -148,6 +152,7 @@ cat("From APIM model:\n",
      "  b_dev = b_actor - b_partner:   ", round(b_actor - b_partner, 3), "\n\n",
 
      "From DIM model:\n",
+     "  intercept:                     ", round(b0_dim, 3), "\n",
      "  between-dyad effect:           ", round(b_mean, 3), "\n",
      "  within-dyad effect:            ", round(b_dev, 3), "\n"
 )
@@ -185,20 +190,20 @@ dim_ILD <- glmmTMB::glmmTMB(
     diaryday +
 
     # Within-person DIM
-    .dy_provided_support_cwp_dyad_mean +
-    .dy_provided_support_cwp_within_dyad_dev +
+    .provided_support_cwp_dyad_mean +
+    .provided_support_cwp_within_dyad_dev +
 
     # Between-person DIM
-    .dy_provided_support_cbp_dyad_mean +
-    .dy_provided_support_cbp_within_dyad_dev +
+    .provided_support_cbp_dyad_mean +
+    .provided_support_cbp_within_dyad_dev +
 
     # Stable exchangeable dyad-level covariance
     us(1 | coupleID) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID) +
+    us(0 + .member_contrast_arbitrary | coupleID) +
 
     # Residual (same-day) exchangeable dyad-level covariance
     us(1 | coupleID:diaryday) +
-    us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID:diaryday)
+    us(0 + .member_contrast_arbitrary | coupleID:diaryday)
 
   , dispformula = ~ 0
   , family = gaussian()
@@ -207,4 +212,38 @@ dim_ILD <- glmmTMB::glmmTMB(
 
 summary(dim_ILD)
 
+
+## ----fit-ild-dim-ar1, eval = has_glmmTMB--------------------------------------
+dim_ILD_ar_model <- glmmTMB::glmmTMB(
+  closeness ~
+    1 +
+
+    diaryday +
+
+    # Within-person DIM
+    .provided_support_cwp_dyad_mean +
+    .provided_support_cwp_within_dyad_dev +
+
+    # Between-person DIM
+    .provided_support_cbp_dyad_mean +
+    .provided_support_cbp_within_dyad_dev +
+
+    # Stable exchangeable dyad-level covariance
+    us(1 | coupleID) +
+    us(0 + .member_contrast_arbitrary | coupleID) +
+
+    # Same-occasion exchangeable covariance
+    us(1 | coupleID:diaryday) +
+    us(0 + .member_contrast_arbitrary | coupleID:diaryday) +
+
+    # Pooled residual persistence across member series
+    ar1(0 + factor(diaryday) | coupleID:personID),
+  dispformula = ~ 0,
+  family = gaussian(),
+  data = ild_exchangeable_data,
+  # Non-default settings help this example converge.
+  control = glmmTMB::glmmTMBControl(profile = TRUE)
+)
+
+glmmTMB::VarCorr(dim_ILD_ar_model)
 

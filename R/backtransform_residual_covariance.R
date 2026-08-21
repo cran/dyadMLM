@@ -29,11 +29,14 @@
 #'     needed only for composition-specific blocks in mixed-dyad models. It
 #'     defaults to `"1"`, meaning that every fitted row belongs to the pair and
 #'     an ordinary intercept is the shared intercept coordinate.
+#' @param posterior For `brms` models, return posterior `"mean"` matrices
+#'   (default), `"median"` matrices, or full posterior `"draws"`. Ignored for
+#'   `glmmTMB` models.
 #'
 #' @details
-#' Automatic matching recognizes exact `.dy_member_contrast_*_arbitrary` and
-#' legacy `.dy_diff_*_arbitrary` coefficient names
-#' and first looks for the corresponding `.dy_is_*` shared block. It requires
+#' Automatic matching recognizes the compact `.member_contrast_arbitrary` and
+#' composition-qualified `.member_contrast_*_arbitrary` names. It first looks
+#' for the corresponding `.is_*` shared block. It requires
 #' the two blocks to use the same grouping factor and the same underlying
 #' terms. Most models fitted with `dyadMLM`-generated columns therefore need
 #' only:
@@ -69,15 +72,15 @@
 #'   block_pairings = list(
 #'     dyad = list(
 #'       shared_block = "(1 + diaryday | coupleID)",
-#'       difference_block = "(0 + .dy_member_contrast_assumed_exchangeable_arbitrary | coupleID)",
+#'       difference_block = "(0 + .member_contrast_arbitrary | coupleID)",
 #'       difference_indicator =
-#'         ".dy_member_contrast_assumed_exchangeable_arbitrary"
+#'         ".member_contrast_arbitrary"
 #'     ),
 #'     same_occasion = list(
 #'       shared_block = "(1 | coupleID:diaryday)",
-#'       difference_block = "(0 + .dy_member_contrast_assumed_exchangeable_arbitrary | coupleID:diaryday)",
+#'       difference_block = "(0 + .member_contrast_arbitrary | coupleID:diaryday)",
 #'       difference_indicator =
-#'         ".dy_member_contrast_assumed_exchangeable_arbitrary"
+#'         ".member_contrast_arbitrary"
 #'     )
 #'   )
 #' )
@@ -156,7 +159,7 @@
 #' higher-level random effects and can represent latent link-scale covariance
 #' in non-Gaussian models.
 #'
-#' @return An `exchangeable_rescov` object: a named list with one element per
+#' @return An `exchangeable_covariance` object: a named list with one element per
 #'   matched block pairing. Each element contains `shared_term` and
 #'   `difference_term` (each a fitted term string or `NULL`), plus the member-level
 #'   variance-covariance matrix in `varcov` and its standard-deviation/correlation
@@ -165,8 +168,9 @@
 #'   `member_2` denote arbitrary exchangeable positions, not substantive roles
 #'   or encodings. Caller-supplied outer names are preserved; unnamed pairings
 #'   receive stable names `pair_1`, `pair_2`, and so on in resolved order.
-#'   For `glmmTMB`, `varcov` and `sdcor` are matrices. For `brms`, they
-#'   are posterior-draw by coefficient by coefficient arrays.
+#'   `varcov` and `sdcor` are matrices, except when `posterior = "draws"` for a
+#'   `brms` model, where they are draw by coefficient by coefficient arrays.
+#'   `brms` quantities are transformed draw by draw before summarizing.
 #'
 #' @seealso The
 #'   [exchangeable APIM vignette](https://pascal-kueng.github.io/dyadMLM/articles/apim.html#exchangeable-residual-structure)
@@ -192,7 +196,7 @@
 #'   model <- glmmTMB::glmmTMB(
 #'     closeness ~ 1 +
 #'       us(1 | coupleID) +
-#'       us(0 + .dy_member_contrast_female_x_female_arbitrary | coupleID),
+#'       us(0 + .member_contrast_arbitrary | coupleID),
 #'     dispformula = ~ 0,
 #'     data = example_data
 #'   )
@@ -201,7 +205,13 @@
 #' }
 #'
 #' @export
-recover_exchangeable_covariance <- function(model, block_pairings = NULL) {
+recover_exchangeable_covariance <- function(
+  model,
+  block_pairings = NULL,
+  posterior = c("mean", "median", "draws")
+) {
+  posterior <- match.arg(posterior)
+
   # 1. Normalize backend-specific random-effect blocks and covariance estimates.
   extracted <- extract_exchangeable_residual_blocks(model)
 
@@ -262,11 +272,20 @@ recover_exchangeable_covariance <- function(model, block_pairings = NULL) {
     # if ANY loop finds one, this turns TRUE and stays TRUE
     has_undefined_correlations <- has_undefined_correlations || anyNA(sdcor)
 
-    # glmmTMB contributes one point estimate. brms keeps the leading posterior-
-    # draw dimension so its uncertainty is not discarded.
+    # glmmTMB contributes one point estimate. brms transformations are always
+    # draw-wise, then summarized unless the caller requests the draws.
     if (identical(extracted$backend, "glmmTMB")) {
       varcov <- varcov[1L, , , drop = TRUE]
       sdcor <- sdcor[1L, , , drop = TRUE]
+    } else if (!identical(posterior, "draws")) {
+      point_summary <- if (identical(posterior, "median")) {
+        stats::median
+      } else {
+        mean
+      }
+      varcov <- apply(varcov, c(2L, 3L), point_summary, na.rm = TRUE)
+      sdcor <- apply(sdcor, c(2L, 3L), point_summary, na.rm = TRUE)
+      sdcor[is.nan(sdcor)] <- NA_real_
     }
     shared_term <- if (is.na(pair$shared_block_index)) {
       NULL
@@ -308,11 +327,11 @@ recover_exchangeable_covariance <- function(model, block_pairings = NULL) {
       call. = FALSE
     )
   }
-  class(results) <- c("exchangeable_rescov", "list")
+  class(results) <- c("exchangeable_covariance", "list")
   return(results)
 }
 
-#' Print recovered exchangeable residual covariance
+#' Print recovered exchangeable member-level covariance
 #'
 #' @param x An object returned by [recover_exchangeable_covariance()].
 #' @param representation Which representation to print: `"both"` (default), `"varcov"`,
@@ -325,7 +344,7 @@ recover_exchangeable_covariance <- function(model, block_pairings = NULL) {
 #' @keywords internal
 #'
 #' @export
-print.exchangeable_rescov <- function(
+print.exchangeable_covariance <- function(
   x,
   representation = c("both", "varcov", "sdcor"),
   digits = 3L,
@@ -348,9 +367,13 @@ print.exchangeable_rescov <- function(
   }
 
   title <- if (length(x) == 1L) {
-    "Exchangeable residual covariance"
+    "Recovered exchangeable member-level covariance"
   } else {
-    paste0("Exchangeable residual covariances (", length(x), " block pairs)")
+    paste0(
+      "Recovered exchangeable member-level covariances (",
+      length(x),
+      " block pairs)"
+    )
   }
   cat(title, "\n", sep = "")
 
@@ -394,8 +417,8 @@ print.exchangeable_rescov <- function(
         formatted_value <- formatC(value, format = "f", digits = digits)
         print(noquote(formatted_value), ...)
       } else {
-        # brms results retain every posterior draw. Avoid printing thousands of
-        # matrices; users can extract this array or summarize it explicitly.
+        # With posterior = "draws", brms results retain every posterior draw.
+        # Avoid printing thousands of matrices.
         dimensions <- dim(value)
         cat(
           "<", dimensions[[1L]], " posterior draws x ",
@@ -620,6 +643,35 @@ exchangeable_underlying_terms <- function(coefficients, indicator = "1") {
   return(terms)
 }
 
+is_generated_exchangeable_difference_indicator <- function(column_names) {
+  column_specs <- generated_column_spec_lookup()
+  # Derive both supported forms from the shared specification so automatic
+  # matching stays aligned with generated-column naming.
+  short_member_contrast_name <- column_specs$short_column_pattern[
+    column_specs$model_family == "composition" &
+      column_specs$column_role == "member_contrast"
+  ]
+  qualified_member_contrast_pattern <- column_specs$column_pattern[
+    column_specs$model_family == "composition" &
+      column_specs$column_role == "member_contrast"
+  ]
+  qualified_member_contrast_prefix <- sub(
+    "{comp}_arbitrary",
+    "",
+    qualified_member_contrast_pattern,
+    fixed = TRUE
+  )
+
+  # The compact name is exact; a qualified name must contain a composition.
+  column_names %in% short_member_contrast_name |
+    (
+      startsWith(column_names, qualified_member_contrast_prefix) &
+        endsWith(column_names, "_arbitrary") &
+        nchar(column_names) >
+          nchar(paste0(qualified_member_contrast_prefix, "_arbitrary"))
+    )
+}
+
 find_exchangeable_difference_indicator <- function(coefficients) {
   variables <- character()
   for (coefficient in coefficients) {
@@ -628,11 +680,9 @@ find_exchangeable_difference_indicator <- function(coefficients) {
       parse_exchangeable_coefficient(coefficient)$variables
     )
   }
-  generated_indicators <- unique(grep(
-    "^\\.dy_(member_contrast|diff)_.+_arbitrary$",
-    variables,
-    value = TRUE
-  ))
+  generated_indicators <- unique(
+    variables[is_generated_exchangeable_difference_indicator(variables)]
+  )
 
   if (length(generated_indicators) > 1L) {
     stop(
@@ -779,7 +829,8 @@ validate_exchangeable_coding <- function(
 
   # 6. Generated indicators are stable by construction. For a custom
   # indicator supplied through `block_pairings`, also check its selected grouping level.
-  if (grepl("^\\.dy_(member_contrast|diff)_.+_arbitrary$", idiff) || is.null(group_name)) {
+  if (is_generated_exchangeable_difference_indicator(idiff) ||
+      is.null(group_name)) {
     return(invisible(NULL))
   }
   if (is.null(group_ids) ||
@@ -1105,7 +1156,8 @@ match_exchangeable_residual_blocks <- function(
   )
   if (length(difference_indicators) == 0L) {
     stop(
-      "No supported `.dy_member_contrast_*_arbitrary` or legacy `.dy_diff_*_arbitrary` difference block was found.",
+      "No supported `.member_contrast_arbitrary` ",
+      "or `.member_contrast_*_arbitrary` difference block was found.",
       " Supply `block_pairings` explicitly if the model uses custom ",
       "difference-indicator names or unequal shared and difference term sets.",
       format_exchangeable_block_inventory(blocks),
@@ -1113,17 +1165,64 @@ match_exchangeable_residual_blocks <- function(
     )
   }
 
-  # 2. Match every discovered composition independently. An ordinary shared
-  # intercept is a safe fallback only when there is one exchangeable type.
+  # 2. Match each discovered difference indicator independently. An ordinary
+  # shared intercept is a safe fallback only when there is one such indicator.
   matched_pairs <- list()
+  column_specs <- generated_column_spec_lookup()
+  # Derive both naming forms from the same specifications used for display.
+  short_member_contrast_name <- column_specs$short_column_pattern[
+    column_specs$model_family == "composition" &
+      column_specs$column_role == "member_contrast"
+  ]
+  short_composition_indicator_pattern <- column_specs$short_column_pattern[
+    column_specs$model_family == "composition" &
+      column_specs$column_role == "composition_indicator"
+  ]
+  qualified_member_contrast_pattern <- column_specs$column_pattern[
+    column_specs$model_family == "composition" &
+      column_specs$column_role == "member_contrast"
+  ]
+  qualified_member_contrast_prefix <- sub(
+    "{comp}_arbitrary",
+    "",
+    qualified_member_contrast_pattern,
+    fixed = TRUE
+  )
+  qualified_composition_indicator_pattern <- column_specs$column_pattern[
+    column_specs$model_family == "composition" &
+      column_specs$column_role == "composition_indicator"
+  ]
+
   for (idiff in difference_indicators) {
-    composition <- sub("^\\.dy_member_contrast_", "", idiff)
-    composition <- sub("^\\.dy_diff_", "", composition)
-    composition <- sub("_arbitrary$", "", composition)
+    if (identical(idiff, short_member_contrast_name)) {
+      # A compact member contrast can only represent one exchangeable
+      # composition, whose compact shared indicator uses "exchangeable".
+      shared_indicator <- sub(
+        "{role}",
+        "exchangeable",
+        short_composition_indicator_pattern,
+        fixed = TRUE
+      )
+    } else {
+      composition_suffix <- sub(
+        qualified_member_contrast_prefix,
+        "",
+        idiff,
+        fixed = TRUE
+      )
+      composition_suffix <- sub("_arbitrary$", "", composition_suffix)
+      shared_indicator <- sub(
+        "{comp-role}",
+        composition_suffix,
+        qualified_composition_indicator_pattern,
+        fixed = TRUE
+      )
+    }
+
     indicator_pairs <- match_blocks_for_exchangeable_indicator(
       blocks,
       idiff,
-      shared_indicator = paste0(".dy_is_", composition),
+      shared_indicator = shared_indicator,
       fallback_indicator = if (length(difference_indicators) == 1L) "1" else NULL,
       model_frame = model_frame
     )

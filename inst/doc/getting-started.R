@@ -7,15 +7,15 @@ knitr::opts_chunk$set(
 ## ----setup--------------------------------------------------------------------
 library(dyadMLM)
 
-## ----installation-cran, eval=FALSE--------------------------------------------
-# install.packages("dyadMLM")
-
 ## ----installation, eval=FALSE-------------------------------------------------
-# # install.packages("pak")
-# pak::pak("Pascal-Kueng/dyadMLM")
+# install.packages("dyadMLM", repos = c(
+#   "https://pascal-kueng.r-universe.dev",
+#   "https://cloud.r-project.org"
+#   )
+# )
 
 ## ----cross-sectional-raw, echo = FALSE----------------------------------------
-head(dyads_cross)
+head(dyadMLM::dyads_cross)
 
 ## ----prepare-cross-distinguishable--------------------------------------------
 cross_distinguishable_data <- dyadMLM::prepare_dyad_data(
@@ -23,11 +23,10 @@ cross_distinguishable_data <- dyadMLM::prepare_dyad_data(
   dyad = coupleID,
   member = personID,
   role = gender,
-
-  # In this example, we optionally specify a predictor variable
-  # and a model type to generate the columns needed for that model type.
   predictors = provided_support,
   model_types = "apim",
+  add_apim_gmc_predictors = TRUE, # Optional grand-mean centering
+
   # All three observed compositions in `dyads_cross` are detected and retained by
   # default. This example focuses on `female-male` dyads, so we restrict the
   # analysis here.
@@ -42,22 +41,9 @@ cross_exchangeable_data <- dyadMLM::prepare_dyad_data(
   data = dyads_cross,
   dyad = coupleID,
   member = personID,
-  role = gender,
-  keep_compositions = "female-female",
-  seed = 123
-)
-
-print(cross_exchangeable_data, n = 4)
-
-
-## ----prepare-cross-set-exchangeable-------------------------------------------
-cross_exchangeable_data <- dyadMLM::prepare_dyad_data(
-  data = dyads_cross,
-  dyad = coupleID,
-  member = personID,
-  role = gender,
-  keep_compositions = "female-male",
-  set_exchangeable_compositions = "male-female",
+  predictors = provided_support,
+  model_types = "apim",
+  add_apim_gmc_predictors = TRUE,
   seed = 123
 )
 
@@ -69,10 +55,8 @@ cross_dim_data <- dyadMLM::prepare_dyad_data(
   data = dyads_cross,
   dyad = coupleID,
   member = personID,
-  role = gender,
   predictors = provided_support,
   model_types = "dim",
-  keep_compositions = "female-female",
   seed = 123
 )
 
@@ -191,4 +175,7 @@ mixed_cross_data_pooled_constrained <- dyadMLM::prepare_dyad_data(
 )
 
 print(mixed_cross_data_pooled_constrained)
+
+## ----eval = TRUE--------------------------------------------------------------
+citation("dyadMLM")
 

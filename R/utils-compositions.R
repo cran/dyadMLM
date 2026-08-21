@@ -11,12 +11,15 @@ dyad_composition_role_sep <- "_"
 # Label used when no role column is supplied.
 dyad_assumed_exchangeable_label <- "assumed_exchangeable"
 
-# Prefix to be used for package-owned / reserved columns.
+# Prefix reserved for temporary implementation columns.
 dyad_reserved_prefix <- ".dy_"
 
-# Package generated columns will use the following names consistently
-dyad_composition_col <- paste0(dyad_reserved_prefix, "composition")
-dyad_composition_role_col <- paste0(dyad_reserved_prefix, "composition_role")
+# Retained columns use "." so model formulas remain concise.
+dyad_retained_prefix <- "."
+
+# Fixed retained and temporary column names used throughout preparation.
+dyad_composition_col <- paste0(dyad_retained_prefix, "composition")
+dyad_composition_role_col <- paste0(dyad_retained_prefix, "composition_role")
 dyad_type_col <- paste0(dyad_reserved_prefix, "dyad_type")
 dyad_type_source_col <- paste0(dyad_reserved_prefix, "dyad_type_source")
 dyad_raw_composition_col <- paste0(dyad_reserved_prefix, "raw_composition")
@@ -24,7 +27,7 @@ dyad_pool_member_col <- paste0(dyad_reserved_prefix, "pool_member")
 dyad_resolved_role_col <- paste0(dyad_reserved_prefix, "resolved_role")
 dyad_diff_col <- paste0(dyad_reserved_prefix, "diff")
 dyad_arbitrary_role_col <- paste0(dyad_reserved_prefix, "arbitrary_role")
-dyad_dsm_role_contrast_col <- paste0(dyad_reserved_prefix, "dsm_role_contrast")
+dyad_dsm_role_contrast_col <- paste0(dyad_retained_prefix, "dsm_role_contrast")
 
 ############################################################################
 # HELPER FUNCTIONS
@@ -51,6 +54,42 @@ canonical_composition <- function(roles, sep = dyad_composition_sep) {
 #' @keywords internal
 composition_role_label <- function(composition, role, sep = dyad_composition_role_sep) {
   paste(as.character(composition), as.character(role), sep = sep)
+}
+
+
+#' Attach current dyad counts to stored composition metadata
+#'
+#' @param data A prepared `dyadMLM_data` object.
+#'
+#' @return The stored composition metadata with counts from the current rows,
+#'   or `NULL` if the required columns are unavailable.
+#' @noRd
+dyad_compositions_with_current_counts <- function(data) {
+  meta_data <- attr(data, "dyadMLM")
+  required_columns <- c(meta_data$dyad, dyad_composition_col)
+
+  if (!all(required_columns %in% names(data))) {
+    return(NULL)
+  }
+
+  # Count each identifiable dyad once, regardless of member rows or occasions.
+  current_composition_counts <- tibble::tibble(
+    dyad = data[[meta_data$dyad]],
+    composition = data[[dyad_composition_col]]
+  ) |>
+    dplyr::filter(!is.na(.data$dyad)) |>
+    dplyr::distinct() |>
+    dplyr::count(.data$composition, name = "n_dyads")
+
+  # Retain how each composition was prepared, but replace its original count.
+  composition_metadata <- meta_data$dyad_compositions
+  composition_metadata$n_dyads <- NULL
+
+  dplyr::inner_join(
+    composition_metadata,
+    current_composition_counts,
+    by = "composition"
+  )
 }
 
 

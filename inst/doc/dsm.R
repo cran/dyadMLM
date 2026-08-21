@@ -50,22 +50,22 @@ dsm_model <- glmmTMB::glmmTMB(
     1 +
 
     # Predictor level -> outcome level (a11)
-    .dy_provided_support_dyad_mean_gmc +
+    .provided_support_dyad_mean_gmc +
 
     # Predictor difference -> outcome level (a12)
-    .dy_provided_support_within_dyad_diff +
+    .provided_support_within_dyad_diff +
 
     # Outcome-difference intercept (a20)
-    .dy_dsm_role_contrast +
+    .dsm_role_contrast +
 
     # Predictor level -> outcome difference (a21)
-    .dy_provided_support_dyad_mean_gmc:.dy_dsm_role_contrast +
+    .provided_support_dyad_mean_gmc:.dsm_role_contrast +
 
     # Predictor difference -> outcome difference (a22)
-    .dy_provided_support_within_dyad_diff:.dy_dsm_role_contrast +
+    .provided_support_within_dyad_diff:.dsm_role_contrast +
 
     # Outcome-level and outcome-difference residual variances and their covariance
-    us(1 + .dy_dsm_role_contrast | coupleID),
+    us(1 + .dsm_role_contrast | coupleID),
   dispformula = ~ 0,
   family = gaussian(),
   data = cross_dsm_data
@@ -109,6 +109,7 @@ cross_dsm_data_inverted <- dyadMLM::prepare_dyad_data(
   predictors = provided_support,
   # Request APIM columns too for comparison below.
   model_types = c("dsm", "apim"),
+  add_apim_gmc_predictors = TRUE,
   keep_compositions = "female-male",
   dsm_role_order = c("male", "female")
 )
@@ -116,12 +117,12 @@ cross_dsm_data_inverted <- dyadMLM::prepare_dyad_data(
 ## ----fit-cross-dsm-inverted, eval=has_glmmTMB---------------------------------
 dsm_model_inverted <- glmmTMB::glmmTMB(
   closeness ~
-    .dy_provided_support_dyad_mean_gmc +
-    .dy_provided_support_within_dyad_diff +
-    .dy_dsm_role_contrast +
-    .dy_provided_support_dyad_mean_gmc:.dy_dsm_role_contrast +
-    .dy_provided_support_within_dyad_diff:.dy_dsm_role_contrast +
-    us(1 + .dy_dsm_role_contrast | coupleID),
+    .provided_support_dyad_mean_gmc +
+    .provided_support_within_dyad_diff +
+    .dsm_role_contrast +
+    .provided_support_dyad_mean_gmc:.dsm_role_contrast +
+    .provided_support_within_dyad_diff:.dsm_role_contrast +
+    us(1 + .dsm_role_contrast | coupleID),
   dispformula = ~ 0,
   family = gaussian(),
   data = cross_dsm_data_inverted
@@ -146,21 +147,21 @@ apim_model <- glmmTMB::glmmTMB(
   closeness ~
     # Role-specific intercepts
     0 +
-    .dy_is_female_x_male_female +
-    .dy_is_female_x_male_male +
+    .is_female +
+    .is_male +
 
     # Role-specific actor effects
-    .dy_is_female_x_male_female:.dy_provided_support_actor +
-    .dy_is_female_x_male_male:.dy_provided_support_actor +
+    .is_female:.provided_support_gmc_actor +
+    .is_male:.provided_support_gmc_actor +
 
     # Role-specific partner effects
-    .dy_is_female_x_male_female:.dy_provided_support_partner +
-    .dy_is_female_x_male_male:.dy_provided_support_partner +
+    .is_female:.provided_support_gmc_partner +
+    .is_male:.provided_support_gmc_partner +
 
     # Role-specific Gaussian residual covariance structure
     us(0 +
-         .dy_is_female_x_male_female +
-         .dy_is_female_x_male_male
+         .is_female +
+         .is_male
        | coupleID),
   dispformula = ~ 0,
   family = gaussian(),
@@ -183,27 +184,20 @@ data.frame(
 apim_coef <- glmmTMB::fixef(apim_model)$cond
 dsm_coef <- glmmTMB::fixef(dsm_model)$cond
 
-b0_female <- apim_coef[[".dy_is_female_x_male_female"]]
-b0_male <- apim_coef[[".dy_is_female_x_male_male"]]
+b0_female <- apim_coef[[".is_female"]]
+b0_male <- apim_coef[[".is_male"]]
 b_actor_female <- apim_coef[[
-  ".dy_is_female_x_male_female:.dy_provided_support_actor"
+  ".is_female:.provided_support_gmc_actor"
 ]]
 b_actor_male <- apim_coef[[
-  ".dy_is_female_x_male_male:.dy_provided_support_actor"
+  ".is_male:.provided_support_gmc_actor"
 ]]
 b_partner_female <- apim_coef[[
-  ".dy_is_female_x_male_female:.dy_provided_support_partner"
+  ".is_female:.provided_support_gmc_partner"
 ]]
 b_partner_male <- apim_coef[[
-  ".dy_is_female_x_male_male:.dy_provided_support_partner"
+  ".is_male:.provided_support_gmc_partner"
 ]]
-
-mu_X <- mean(
-  (cross_dsm_data_inverted$.dy_provided_support_actor +
-     cross_dsm_data_inverted$.dy_provided_support_partner) / 2 -
-    cross_dsm_data_inverted$.dy_provided_support_dyad_mean_gmc,
-  na.rm = TRUE
-)
 
 b_sum_female <- b_actor_female + b_partner_female
 b_sum_male <- b_actor_male + b_partner_male
@@ -216,23 +210,23 @@ a12_from_apim <- (b_difference_female - b_difference_male) / 4
 a22_from_apim <- (b_difference_female + b_difference_male) / 2
 
 apim_to_dsm <- c(
-  a10 = (b0_female + b0_male) / 2 + mu_X * a11_from_apim,
+  a10 = (b0_female + b0_male) / 2,
   a11 = a11_from_apim,
   a12 = a12_from_apim,
-  a20 = b0_female - b0_male + mu_X * a21_from_apim,
+  a20 = b0_female - b0_male,
   a21 = a21_from_apim,
   a22 = a22_from_apim
 )
 
 a10_dsm <- dsm_coef[["(Intercept)"]]
-a11_dsm <- dsm_coef[[".dy_provided_support_dyad_mean_gmc"]]
-a12_dsm <- dsm_coef[[".dy_provided_support_within_dyad_diff"]]
-a20_dsm <- dsm_coef[[".dy_dsm_role_contrast"]]
+a11_dsm <- dsm_coef[[".provided_support_dyad_mean_gmc"]]
+a12_dsm <- dsm_coef[[".provided_support_within_dyad_diff"]]
+a20_dsm <- dsm_coef[[".dsm_role_contrast"]]
 a21_dsm <- dsm_coef[[
-  ".dy_provided_support_dyad_mean_gmc:.dy_dsm_role_contrast"
+  ".provided_support_dyad_mean_gmc:.dsm_role_contrast"
 ]]
 a22_dsm <- dsm_coef[[
-  ".dy_provided_support_within_dyad_diff:.dy_dsm_role_contrast"
+  ".provided_support_within_dyad_diff:.dsm_role_contrast"
 ]]
 
 knitr::kable(
@@ -250,10 +244,9 @@ knitr::kable(
     check.names = FALSE
   ),
   align = c("l", "r", "r"),
-  caption = paste0(
-    "APIM-to-DSM fixed-effect transformation (centering constant = ",
-    round(mu_X, 3),
-    ")."
+  caption = paste(
+    "APIM-to-DSM fixed-effect transformation with pooled",
+    "grand-mean-centered actor and partner predictors."
   )
 )
 
@@ -310,39 +303,49 @@ dsm_ILD <- glmmTMB::glmmTMB(
     diaryday +
 
     # Within-person predictor level -> outcome level
-    .dy_provided_support_cwp_dyad_mean +
+    .provided_support_cwp_dyad_mean +
 
     # Within-person predictor difference -> outcome level
-    .dy_provided_support_cwp_within_dyad_diff +
+    .provided_support_cwp_within_dyad_diff +
 
     # Between-person predictor level -> outcome level
-    .dy_provided_support_cbp_dyad_mean +
+    .provided_support_cbp_dyad_mean +
 
     # Between-person predictor difference -> outcome level
-    .dy_provided_support_cbp_within_dyad_diff +
+    .provided_support_cbp_within_dyad_diff +
 
     # Outcome-difference intercept and linear time trend
-    .dy_dsm_role_contrast +
-    diaryday:.dy_dsm_role_contrast +
+    .dsm_role_contrast +
+    diaryday:.dsm_role_contrast +
 
     # Within-person predictor level and difference -> outcome difference
-    .dy_provided_support_cwp_dyad_mean:.dy_dsm_role_contrast +
-    .dy_provided_support_cwp_within_dyad_diff:.dy_dsm_role_contrast +
+    .provided_support_cwp_dyad_mean:.dsm_role_contrast +
+    .provided_support_cwp_within_dyad_diff:.dsm_role_contrast +
 
     # Between-person predictor level and difference -> outcome difference
-    .dy_provided_support_cbp_dyad_mean:.dy_dsm_role_contrast +
-    .dy_provided_support_cbp_within_dyad_diff:.dy_dsm_role_contrast +
+    .provided_support_cbp_dyad_mean:.dsm_role_contrast +
+    .provided_support_cbp_within_dyad_diff:.dsm_role_contrast +
 
     # Stable outcome-level and outcome-difference covariance
-    us(1 + .dy_dsm_role_contrast | coupleID) +
+    us(1 + .dsm_role_contrast | coupleID) +
 
     # Same-day outcome-level and outcome-difference covariance
-    us(1 + .dy_dsm_role_contrast | coupleID:diaryday),
+    us(1 + .dsm_role_contrast | coupleID:diaryday) +
+
+    # Role-specific residual persistence
+    ar1(0 + .is_female:factor(diaryday) | coupleID) +
+    ar1(0 + .is_male:factor(diaryday) | coupleID),
   dispformula = ~ 0,
   family = gaussian(),
-  data = ild_dsm_data
+  data = ild_dsm_data,
+  # Non-default settings help this example converge.
+  control = glmmTMB::glmmTMBControl(
+    profile = TRUE,
+    optimizer = stats::optim,
+    optArgs = list(method = "BFGS")
+  )
 )
 
-summary(dsm_ILD)
+glmmTMB::VarCorr(dsm_ILD)
 
 
