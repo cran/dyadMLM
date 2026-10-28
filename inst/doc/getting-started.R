@@ -7,10 +7,15 @@ knitr::opts_chunk$set(
 ## ----setup--------------------------------------------------------------------
 library(dyadMLM)
 
-## ----installation, eval=FALSE-------------------------------------------------
-# install.packages("dyadMLM", repos = c(
-#   "https://pascal-kueng.r-universe.dev",
-#   "https://cloud.r-project.org"
+## ----installation-cran, eval=FALSE--------------------------------------------
+# install.packages("dyadMLM")
+
+## ----installation-development, eval=FALSE-------------------------------------
+# install.packages(
+#   "dyadMLM",
+#   repos = c(
+#     "https://pascal-kueng.r-universe.dev",
+#     "https://cloud.r-project.org"
 #   )
 # )
 

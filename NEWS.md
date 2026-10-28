@@ -1,3 +1,82 @@
+# dyadMLM 0.3.0
+
+* `prepare_dyad_data()` now rejects pool names that match generated role labels
+  in other compositions, preventing distinct groups from silently sharing an
+  indicator column (thanks to [@JorAlEs](https://github.com/JorAlEs),
+  [#108](https://github.com/Pascal-Kueng/dyadMLM/pull/108)).
+
+* Changed the package license from MIT to GPL-3.
+
+* Added experimental `simulate_dyad_responses()` and
+  `check_partner_dependence()` to check response variances and partner
+  correlations in `glmmTMB` models with Gaussian or selected non-Gaussian
+  responses, including ordinal, zero-inflated, and hurdle models. Checks can be
+  performed separately for each dyad composition. For repeated occasions,
+  supply `member` and `time` to `check_partner_dependence()` to check member
+  means and same-occasion deviations separately.
+
+* Added experimental `check_dyad_residuals()` for simulated probability
+  integral transform (PIT) residuals and `check_dyad_outcomes()` for response
+  distributions, SDs, extremes, and zero counts. Both use the output from
+  `simulate_dyad_responses()`. The PIT residuals follow Florian Hartig's
+  DHARMa approach and Dunn and Smyth's (1996) randomized quantile residuals,
+  but the simulations and reference distributions account
+  for the dyadic and temporal dependence the model includes. DHARMa is not
+  required. A
+  [simulation study](https://pascal-kueng.github.io/dyadMLM/articles/distribution-checks.html)
+  evaluates sensitivity and false-positive flags.
+
+* Added `quartile_lines = "qgam"` to `check_dyad_residuals()` to fit the PIT
+  quartile lines with the qgam package, as DHARMa does. These lines can show
+  trends near the ends of a numeric axis more clearly, but take much longer,
+  and their envelopes are approximate.
+
+* Improved function help and the model-comparison example (thanks to
+  [@musanyaks](https://github.com/musanyaks),
+  [#50](https://github.com/Pascal-Kueng/dyadMLM/pull/50)).
+
+* Fixed an internal vctrs error in `prepare_dyad_data()` when no member rows
+  are missing and the data contain, for example, an `hms` column while the hms
+  package is not loaded.
+
+* Fixed `recover_exchangeable_covariance()` accepting a custom shared
+  indicator with values other than 0 and 1, such as 0.5, when
+  `difference_block = NULL`. It now gives an error.
+
+* Fixed predictive means for `glmmTMB` 1.1.15.2 and later when the
+  zero-inflation component has random effects but no fixed effects.
+
+* Fixed `compare_nested_models()` reporting a likelihood-ratio test for
+  `glmmTMB` models fitted with `priors`. It now asks to refit them without
+  priors.
+
+* Fixed `prepare_dyad_data()` silently using another column when `predictors`
+  or `lag1_predictors` renamed a column, as in `c(z = x)`. Renaming now gives
+  an error.
+
+* Fixed `prepare_dyad_data()` failing when an APIM predictor is also the
+  `dyad`, `member`, or `time` column, as in growth models that use time as a
+  predictor.
+
+* Fixed `prepare_dyad_data()` failing with dplyr 1.1.0. dyadMLM now requires
+  dplyr 1.1.1 or later.
+
+* Fixed `prepare_dyad_data()` keeping incomplete dyads despite
+  `incomplete_dyads = "drop"` when the `dyad` column was named `n_members`.
+  Messages and metadata also showed member counts instead of dyad IDs.
+
+* `prepare_dyad_data()` now gives a clear error when `data` is supplied
+  twice, for example through the pipe and as an argument.
+
+* `prepare_dyad_data()` warns when all lag-1 values of a predictor are
+  missing, for example when `time` counts years with two-year waves
+  ([#83](https://github.com/Pascal-Kueng/dyadMLM/issues/83)).
+
+* Fixed `recover_exchangeable_covariance()` accepting member contrasts from
+  `prepare_dyad_data()` when no fitted group contained both partners, for
+  example in a model grouped by person instead of couple. It now gives an
+  error.
+
 # dyadMLM 0.2.0
 
 * This early API-stabilization release intentionally makes a few direct,

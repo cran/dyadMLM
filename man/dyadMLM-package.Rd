@@ -17,8 +17,14 @@ APIMs, DIMs, and DSMs and provides supporting post-estimation tools.
 model-ready variables.
 \item \code{\link[=compare_nested_models]{compare_nested_models()}} compares compatible nested \code{glmmTMB}
 models fitted to equivalent data.
-\item \code{\link[=recover_exchangeable_covariance]{recover_exchangeable_covariance()}} converts exchangeable
-shared/difference covariance structures to member-level quantities.
+\item \code{\link[=recover_exchangeable_covariance]{recover_exchangeable_covariance()}} back-transforms exchangeable
+shared/difference random-effect covariance structures into member-level
+quantities.
+\item \code{\link[=simulate_dyad_responses]{simulate_dyad_responses()}} and \code{\link[=check_partner_dependence]{check_partner_dependence()}} provide
+experimental predictive comparisons of response variances and partner
+correlations.
+\item \code{\link[=check_dyad_residuals]{check_dyad_residuals()}} and \code{\link[=check_dyad_outcomes]{check_dyad_outcomes()}} compare residual and outcome
+distributions using the same simulations.
 }
 }
 

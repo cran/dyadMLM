@@ -11,8 +11,14 @@
 #'   model-ready variables.
 #' - [compare_nested_models()] compares compatible nested `glmmTMB`
 #'   models fitted to equivalent data.
-#' - [recover_exchangeable_covariance()] converts exchangeable
-#'   shared/difference covariance structures to member-level quantities.
+#' - [recover_exchangeable_covariance()] back-transforms exchangeable
+#'   shared/difference random-effect covariance structures into member-level
+#'   quantities.
+#' - [simulate_dyad_responses()] and [check_partner_dependence()] provide
+#'   experimental predictive comparisons of response variances and partner
+#'   correlations.
+#' - [check_dyad_residuals()] and [check_dyad_outcomes()] compare residual and outcome
+#'   distributions using the same simulations.
 #'
 #' @section Example data:
 #' See [dyads_cross] and [dyads_ild] for Gaussian examples, and

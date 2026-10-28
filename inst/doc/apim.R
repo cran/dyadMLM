@@ -12,10 +12,16 @@ diagram_helper <- if (file.exists("diagram-helpers.Rinc")) {
 sys.source(diagram_helper, envir = knitr::knit_global())
 
 diagram_device <- .vignette_diagram_device()
-knitr::opts_chunk$set(dev = diagram_device, fig.ext = diagram_device)
+knitr::opts_chunk$set(
+  dev = diagram_device,
+  fig.ext = diagram_device,
+  dev.args = list(bg = "transparent")
+)
 
 ## ----setup--------------------------------------------------------------------
 library(dyadMLM)
+
+## ----internal-setup, include=FALSE--------------------------------------------
 has_glmmTMB <- requireNamespace("glmmTMB", quietly = TRUE)
 apim_distinguishable_fitted_alt <-
   "Fitted distinguishable APIM diagram unavailable."
@@ -117,7 +123,7 @@ draw_apim_diagram(
 ## ----exchangeable-apim-diagram, echo=FALSE, fig.width=9, fig.height=4.8, out.width="100%", fig.cap="Conceptual cross-sectional APIM for exchangeable dyads, with both predictors centered using one pooled grand mean. The two members share one intercept, one actor effect, and one partner effect. Their outcome residuals have equal variances, yet still covary within dyads.", fig.alt="Path diagram for an exchangeable cross-sectional APIM with grand-mean-centered predictors. Both outcomes have the same intercept. Each member's predictor has the same actor effect on their own outcome and the same partner effect on the other member's outcome. The two outcome residuals have equal variances and covary."----
 draw_apim_diagram("exchangeable", predictors_centered = TRUE)
 
-## ----exchangeable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the exchangeable cross-sectional APIM used for the long-format multilevel model. Both predictors use one pooled grand-mean reference. The members share the same intercept; each member's own predictor has the shared actor effect, and the other member's predictor has the shared partner effect. The two residual variances are equal and the residuals may covary.", fig.alt="Two-panel path diagram for an exchangeable APIM with grand-mean-centered predictors. Both outcomes have the same intercept. For arbitrary member 1, X 1 is the actor predictor and X 2 is the partner predictor of Y 1. For arbitrary member 2, X 2 is the actor predictor and X 1 is the partner predictor of Y 2. Both panels use the same actor coefficient a and partner coefficient p, and their outcome residuals covary."----
+## ----exchangeable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the exchangeable cross-sectional APIM used for the long-format multilevel model. Both predictors use one pooled grand-mean reference. The members share the same intercept. Each member's own predictor has the shared actor effect, and the other member's predictor has the shared partner effect. The two residual variances are equal and the residuals may covary.", fig.alt="Two-panel path diagram for an exchangeable APIM with grand-mean-centered predictors. Both outcomes have the same intercept. For arbitrary member 1, X 1 is the actor predictor and X 2 is the partner predictor of Y 1. For arbitrary member 2, X 2 is the actor predictor and X 1 is the partner predictor of Y 2. Both panels use the same actor coefficient a and partner coefficient p, and their outcome residuals covary."----
 draw_apim_member_diagram("exchangeable", predictors_centered = TRUE)
 
 ## ----fit-cross-distinguishability, eval = has_glmmTMB-------------------------
@@ -182,6 +188,35 @@ draw_apim_diagram(
 dyadMLM::compare_nested_models(
   apim_exchangeable_model,
   apim_distinguishable_model
+)
+
+## ----check-cross-apim, dev.args = list(bg = "white"), eval = has_glmmTMB, fig.width = 10, fig.height = 6.5, out.width = "100%", fig.alt = "Six predictive-check histograms. Member SDs and partner correlation are in the top row; dyad-average and half-difference summaries are in the bottom row. Red lines mark observed values."----
+apim_simulations <- dyadMLM::simulate_dyad_responses(
+  apim_exchangeable_model, seed = 123
+)
+dyadMLM::check_partner_dependence(
+  apim_simulations,
+  dyad = coupleID,
+  role = gender,
+  # Supply the fitting data because gender is not in the model formula.
+  data = apim_distinguishable_data
+)
+
+## ----check-residuals-apim, dev.args = list(bg = "white"), eval = has_glmmTMB, dev = "png", fig.ext = "png", dpi = 96, fig.width = 10, fig.height = 8, out.width = "100%", fig.alt = c("Residual distribution and pattern for women and men: uniform QQ plots with blue envelopes in the top row and PIT quartiles across predicted outcomes in the bottom row. Red marks observed values.", "Residual spread for women and men: mean PIT distance histograms. Red marks observed values.", "Residual patterns for women and men: PIT quartiles across the partner's provided support with blue envelopes. Red curves show observed values.")----
+dyadMLM::check_dyad_residuals(
+  apim_simulations,
+  dyad = coupleID,
+  role = gender,
+  predictors = ".provided_support_gmc_partner",
+  data = apim_distinguishable_data
+)
+
+## ----check-outcomes-apim, dev.args = list(bg = "white"), eval = has_glmmTMB, dev = "png", fig.ext = "png", dpi = 96, fig.width = 10, fig.height = 12, out.width = "100%", fig.alt = "Outcome checks for women and men: outcome ECDFs in the top row, then histograms of the response SD and the largest absolute deviation. Red marks observed values."----
+dyadMLM::check_dyad_outcomes(
+  apim_simulations,
+  dyad = coupleID,
+  role = gender,
+  data = apim_distinguishable_data
 )
 
 ## ----prepare-ild-distinguishable-apim-----------------------------------------

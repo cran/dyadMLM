@@ -107,12 +107,14 @@ validate_dyad_data <- function(
   if (rlang::quo_is_missing(dyad)) {
     stop("`dyad` must be supplied.", call. = FALSE)
   }
+  stop_if_data_frame(dyad, "dyad", out)
   dyad_name <- rlang::as_name(dyad)
 
   member <- rlang::enquo(member)
   if (rlang::quo_is_missing(member)) {
     stop("`member` must be supplied.", call. = FALSE)
   }
+  stop_if_data_frame(member, "member", out)
   member_name <- rlang::as_name(member)
 
   role <- rlang::enquo(role)
@@ -120,6 +122,7 @@ validate_dyad_data <- function(
   role_name <- NULL
 
   if (has_role) {
+    stop_if_data_frame(role, "role", out)
     role_name <- rlang::as_name(role)
   }
 
@@ -134,6 +137,7 @@ validate_dyad_data <- function(
   time_name <- NULL
 
   if (has_time) {
+    stop_if_data_frame(time, "time", out)
     time_name <- rlang::as_name(time)
   }
 
@@ -500,12 +504,14 @@ resolve_incomplete_dyads <- function(out, dyad_name, member_name, incomplete_dya
   group_member_counts <- out |>
     dplyr::group_by(.data[[dyad_name]]) |>
     dplyr::summarise(
-      n_members = length(unique(.data[[member_name]])),
+      .dy_n_members = length(unique(.data[[member_name]])),
       .groups = "drop"
     )
 
   # Groups with more than two members are never valid dyads.
-  too_large_groups <- group_member_counts[[dyad_name]][group_member_counts$n_members > 2]
+  too_large_groups <- group_member_counts |>
+    dplyr::filter(.data$.dy_n_members > 2) |>
+    dplyr::pull(dplyr::all_of(dyad_name))
   if (length(too_large_groups) > 0) {
     stop(
       paste0(
@@ -523,7 +529,9 @@ resolve_incomplete_dyads <- function(out, dyad_name, member_name, incomplete_dya
   }
 
   # Groups with fewer than two members are handled by policy.
-  incomplete_groups <- group_member_counts[[dyad_name]][group_member_counts$n_members < 2]
+  incomplete_groups <- group_member_counts |>
+    dplyr::filter(.data$.dy_n_members < 2) |>
+    dplyr::pull(dplyr::all_of(dyad_name))
 
   # Return early if all groups are complete.
   if (length(incomplete_groups) == 0) {

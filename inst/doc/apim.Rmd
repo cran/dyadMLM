@@ -1,6 +1,9 @@
 ---
 title: "Actor-Partner Interdependence Model (APIM)"
 author: "Pascal Küng"
+description: >
+  Specification and interpretation of Gaussian APIMs for distinguishable and
+  exchangeable dyads in cross-sectional and intensive longitudinal data.
 bibliography: references.bib
 output: rmarkdown::html_vignette
 vignette: >
@@ -23,11 +26,18 @@ diagram_helper <- if (file.exists("diagram-helpers.Rinc")) {
 sys.source(diagram_helper, envir = knitr::knit_global())
 
 diagram_device <- .vignette_diagram_device()
-knitr::opts_chunk$set(dev = diagram_device, fig.ext = diagram_device)
+knitr::opts_chunk$set(
+  dev = diagram_device,
+  fig.ext = diagram_device,
+  dev.args = list(bg = "transparent")
+)
 ```
 
 ```{r setup}
 library(dyadMLM)
+```
+
+```{r internal-setup, include=FALSE}
 has_glmmTMB <- requireNamespace("glmmTMB", quietly = TRUE)
 apim_distinguishable_fitted_alt <-
   "Fitted distinguishable APIM diagram unavailable."
@@ -36,7 +46,7 @@ apim_exchangeable_fitted_alt <-
 ```
 
 This vignette focuses on Gaussian cross-sectional and intensive longitudinal
-Actor-Partner Interdependence models for distinguishable and exchangeable
+Actor-Partner Interdependence Models for distinguishable and exchangeable
 dyads. The intensive longitudinal examples cover concurrent associations,
 member-specific residual persistence, and a brief lagged-outcome extension.
 
@@ -46,7 +56,7 @@ model-specific vignettes, including the
 [Dyadic Score Model](dsm.html), see the
 [online package overview](https://pascal-kueng.github.io/dyadMLM/).
 
-A vignette for non-Gaussian generalized models is planned.
+A vignette with non-Gaussian APIM examples is planned.
 
 
 # Cross-sectional APIMs
@@ -228,7 +238,7 @@ change the model.
 To estimate this model in a univariate MLM framework, we can draw a conceptual
 diagram as such: 
 
-```{r exchangeable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the exchangeable cross-sectional APIM used for the long-format multilevel model. Both predictors use one pooled grand-mean reference. The members share the same intercept; each member's own predictor has the shared actor effect, and the other member's predictor has the shared partner effect. The two residual variances are equal and the residuals may covary.", fig.alt="Two-panel path diagram for an exchangeable APIM with grand-mean-centered predictors. Both outcomes have the same intercept. For arbitrary member 1, X 1 is the actor predictor and X 2 is the partner predictor of Y 1. For arbitrary member 2, X 2 is the actor predictor and X 1 is the partner predictor of Y 2. Both panels use the same actor coefficient a and partner coefficient p, and their outcome residuals covary."}
+```{r exchangeable-apim-member-diagram, echo=FALSE, fig.width=9, fig.height=5.2, out.width="100%", fig.cap="Individual-level representation of the exchangeable cross-sectional APIM used for the long-format multilevel model. Both predictors use one pooled grand-mean reference. The members share the same intercept. Each member's own predictor has the shared actor effect, and the other member's predictor has the shared partner effect. The two residual variances are equal and the residuals may covary.", fig.alt="Two-panel path diagram for an exchangeable APIM with grand-mean-centered predictors. Both outcomes have the same intercept. For arbitrary member 1, X 1 is the actor predictor and X 2 is the partner predictor of Y 1. For arbitrary member 2, X 2 is the actor predictor and X 1 is the partner predictor of Y 2. Both panels use the same actor coefficient a and partner coefficient p, and their outcome residuals covary."}
 draw_apim_member_diagram("exchangeable", predictors_centered = TRUE)
 ```
 
@@ -251,9 +261,9 @@ shared dyad random intercept and a random coefficient for this difference
 column. Additional random slopes can be included in both blocks without
 changing this logic.
 
-We will now fit a simple exchangeable APIM and then use the `dyadMLM::recover_exchangeable_covariance()`
-function that back-transforms the structure to the often more interpretable
-member-level residual covariance matrix.
+We fit a simple exchangeable APIM and then use
+`dyadMLM::recover_exchangeable_covariance()` to back-transform its
+shared/difference representation into a member-level residual covariance matrix.
 
 
 ### Fitting the restricted exchangeable APIM with glmmTMB
@@ -289,7 +299,7 @@ apim_exchangeable_model <- glmmTMB::glmmTMB(
 summary(apim_exchangeable_model)
 ```
 
-We use the `dyadMLM::recover_exchangeable_covariance()` to recover the interpretable
+We use `dyadMLM::recover_exchangeable_covariance()` to recover the interpretable
 variance-covariance matrix:
 
 ```{r backtransform-cross-exchangeable, eval = has_glmmTMB}
@@ -381,9 +391,139 @@ dyadMLM::compare_nested_models(
 
 The test provides evidence against all restrictions jointly, but it does not
 show which parameter differs. The helper also cannot determine whether the
-models are mathematically nested; that remains a modeling requirement. The
+models are mathematically nested. That remains a modeling requirement. The
 usual chi-squared reference distribution may be unreliable when a tested
 variance parameter lies on its boundary.
+
+## Checking partner dependence {#checking-partner-dependence}
+
+The model comparison tests the restrictions jointly. Predictive checks show
+whether the restricted model reproduces each role's variance and the partner
+correlation. We supply the original roles to examine their variances separately.
+
+::: {.no-invert-dark-mode}
+
+```{r check-cross-apim, dev.args = list(bg = "white"), eval = has_glmmTMB, fig.width = 10, fig.height = 6.5, out.width = "100%", fig.alt = "Six predictive-check histograms. Member SDs and partner correlation are in the top row; dyad-average and half-difference summaries are in the bottom row. Red lines mark observed values."}
+apim_simulations <- dyadMLM::simulate_dyad_responses(
+  apim_exchangeable_model, seed = 123
+)
+dyadMLM::check_partner_dependence(
+  apim_simulations,
+  dyad = coupleID,
+  role = gender,
+  # Supply the fitting data because gender is not in the model formula.
+  data = apim_distinguishable_data
+)
+```
+
+:::
+
+The top row shows role-specific SDs and partner correlation. The bottom
+row shows the same information using dyad averages and half the differences
+between partners. Histograms show simulated values and red lines mark observed
+values. A red line far from most simulations suggests a mismatch.
+
+Here, the restricted model produces a lower partner correlation than observed.
+It also overstates how much the partner differences vary across dyads. The
+plots do not identify which restriction causes the mismatch.
+
+By default, the check subtracts the model's fixed-effect predictions from
+observed and simulated responses. Good agreement is often expected for variances
+and correlations estimated from the same data. See the
+[function help](https://pascal-kueng.github.io/dyadMLM/reference/check_partner_dependence.html)
+for details and interpretation. Simulation studies show how often the check
+detects [omitted partner dependence](https://pascal-kueng.github.io/dyadMLM/articles/partner-dependence-simulation.html)
+and [incorrect covariance pooling](https://pascal-kueng.github.io/dyadMLM/articles/covariance-pooling.html),
+and how often it raises false alarms. For intensive longitudinal data, also supply
+`member` and `time`. A [separate study](https://pascal-kueng.github.io/dyadMLM/articles/ild-partner-dependence.html) covers this case.
+
+## Checking residuals and outcomes {#checking-residuals-and-outcomes}
+
+We reuse `apim_simulations` with
+[`check_dyad_residuals()`](https://pascal-kueng.github.io/dyadMLM/reference/check_dyad_residuals.html)
+and
+[`check_dyad_outcomes()`](https://pascal-kueng.github.io/dyadMLM/reference/check_dyad_outcomes.html).
+The residual check uses PIT residuals, which rank each outcome from 0 (low)
+to 1 (high) among its simulated values. The outcome check compares outcome
+distributions and summaries.
+
+We check by gender (`role = gender`), even though the restricted model treats
+partners as exchangeable. We do this because role differences the model misses
+can cancel out when all observations are pooled: if one role's outcomes are
+higher than simulated and the other's lower, a pooled check can look fine. Here,
+the pooled QQ plot (not shown) stays inside its envelope. Any other column that
+gives each member a fixed role, such as older and younger partner, can be
+checked the same way.
+
+With `predictors`, we add a page of PIT quartiles across the partner's provided
+support. If the model captures the partner effect, the quartiles stay near their
+dashed lines at 0.25, 0.5, and 0.75 for all levels of partner support. With a
+missing or misspecified partner effect, they move away from these lines as
+partner support changes.
+
+::: {.no-invert-dark-mode}
+
+```{r check-residuals-apim, dev.args = list(bg = "white"), eval = has_glmmTMB, dev = "png", fig.ext = "png", dpi = 96, fig.width = 10, fig.height = 8, out.width = "100%", fig.alt = c("Residual distribution and pattern for women and men: uniform QQ plots with blue envelopes in the top row and PIT quartiles across predicted outcomes in the bottom row. Red marks observed values.", "Residual spread for women and men: mean PIT distance histograms. Red marks observed values.", "Residual patterns for women and men: PIT quartiles across the partner's provided support with blue envelopes. Red curves show observed values.")}
+dyadMLM::check_dyad_residuals(
+  apim_simulations,
+  dyad = coupleID,
+  role = gender,
+  predictors = ".provided_support_gmc_partner",
+  data = apim_distinguishable_data
+)
+```
+
+:::
+
+::: {.no-invert-dark-mode}
+
+```{r check-outcomes-apim, dev.args = list(bg = "white"), eval = has_glmmTMB, dev = "png", fig.ext = "png", dpi = 96, fig.width = 10, fig.height = 12, out.width = "100%", fig.alt = "Outcome checks for women and men: outcome ECDFs in the top row, then histograms of the response SD and the largest absolute deviation. Red marks observed values."}
+dyadMLM::check_dyad_outcomes(
+  apim_simulations,
+  dyad = coupleID,
+  role = gender,
+  data = apim_distinguishable_data
+)
+```
+
+:::
+
+Look for flags (red curves outside their blue envelopes, or red lines outside
+their dashed limits) that form a pattern across plots. Here, women's observed
+closeness is higher than simulated and men's closeness is lower, in the QQ
+plots, the PIT quartiles, and the outcome ECDFs. For men, the gap grows at high
+predicted outcomes, as well as at high partner support. Mean PIT distance,
+response SDs, and largest absolute deviations stay within their limits. These
+panels mainly react to spread, so the model seems to reproduce how much
+closeness varies around its predictions. The pattern suggests that the model
+omits relevant gender differences, at least in mean closeness.
+
+Adding gender-specific intercepts (`0 + .is_female + .is_male` instead of `1`)
+makes the actor estimate smaller and the partner estimate larger. Women provide
+slightly more support than men here, so the omitted gender difference in mean
+closeness had shifted both effects. Rechecking this model (not shown) flags only
+men's PIT quartiles across predicted outcomes. The distinguishable APIM, which
+also lets actor and partner effects and residual variances differ by gender,
+shows no flags. The
+[simulation study](https://pascal-kueng.github.io/dyadMLM/articles/distribution-checks.html)
+shows how often these panels flag correct and mismatched models.
+
+If you know [DHARMa](https://CRAN.R-project.org/package=DHARMa): the uniform QQ
+plot and the PIT quartiles across predicted outcomes use the same principle as
+its residual plots and are read the same way. Two things differ:
+
+1. Our simulations redraw all random effects. DHARMa's default (since version
+   0.5.0) holds them at their fitted values and redraws only the residual
+   variation. In APIMs fitted with `dispformula = ~ 0`, as here, the random
+   effects absorb all residual variation, so these simulations would reproduce
+   the data almost exactly. Redrawing all random effects also keeps partner
+   dependence in the reference.
+2. The blue envelopes are global envelopes [@myllymakiGlobalEnvelopeTests2017]
+   built from whole simulated datasets, which keep the fitted partner and time
+   dependence. They are an alternative to DHARMa's tests, which assume
+   independent residuals.
+
+See [why we do not use DHARMa directly](https://pascal-kueng.github.io/dyadMLM/articles/distribution-checks.html#why-not-use-dharma-directly).
 
 
 ## Intensive longitudinal APIMs
@@ -534,7 +674,7 @@ glmmTMB::VarCorr(ild_distinguishable_ar_model)
 The two AR standard deviations and correlations describe each role's persistent
 component. They are not correlations of the complete residual and do not
 represent partner influence. The dyad-day block continues to describe the
-remaining same-day variation and partner covariance.
+remaining same-day variances and partner covariance.
 
 #### Random slopes
 
@@ -659,7 +799,7 @@ ild_exchangeable_ar_model <- glmmTMB::glmmTMB(
 glmmTMB::VarCorr(ild_exchangeable_ar_model)
 ```
 
-The pooled AR parameters describe persistent within-member variation; the
+The pooled AR parameters describe the persistent within-member component. The
 dyad-day blocks continue to describe same-day partner covariance.
 
 For the fitted AR model, we can recover the member-level covariance matrices for
@@ -679,7 +819,7 @@ print(recovered_covariance)
 The `cwp` terms estimate actor and partner associations for occasion-specific
 deviations from each member's usual support. The `cbp` terms estimate actor and
 partner associations involving members' usual support levels. These are
-concurrent associations; they do not by themselves represent temporal
+concurrent associations. They do not by themselves represent temporal
 carryover.
 
 #### Extension to exchangeable random slopes {#exchangeable-random-slope-back-transformation}
@@ -829,7 +969,7 @@ persistence. When temporal carryover is itself the research question, the
 member's own and the partner's lagged outcomes can enter the mean model
 [@gistelinckMultilevelAutoregressiveDyadic2020;
 @delrosarioPracticalGuideSpecifying2025]. A partner-lag coefficient is an
-association; interpreting it as influence requires stronger assumptions.
+association. Interpreting it as influence requires stronger assumptions.
 Residual dependence should still be assessed after adding outcome lags.
 
 By adding the outcome to `predictors` and selecting it with `lag1_predictors`,
@@ -921,8 +1061,6 @@ question:
 
 Or return to the
 [online package overview](https://pascal-kueng.github.io/dyadMLM/).
-
-A vignette with non-Gaussian generalized APIM examples is planned. 
 
 
 ## References

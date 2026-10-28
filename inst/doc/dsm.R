@@ -12,10 +12,16 @@ diagram_helper <- if (file.exists("diagram-helpers.Rinc")) {
 sys.source(diagram_helper, envir = knitr::knit_global())
 
 diagram_device <- .vignette_diagram_device()
-knitr::opts_chunk$set(dev = diagram_device, fig.ext = diagram_device)
+knitr::opts_chunk$set(
+  dev = diagram_device,
+  fig.ext = diagram_device,
+  dev.args = list(bg = "transparent")
+)
 
 ## ----setup--------------------------------------------------------------------
 library(dyadMLM)
+
+## ----internal-setup, include=FALSE--------------------------------------------
 has_glmmTMB <- requireNamespace("glmmTMB", quietly = TRUE)
 dsm_fitted_alt <- "Fitted DSM diagram unavailable."
 
@@ -276,6 +282,16 @@ data.frame(
     apim_to_dsm_vcov[1, 2],
     apim_to_dsm_vcov[2, 2]
   ), 3)
+)
+
+## ----check-cross-dsm, dev.args = list(bg = "white"), eval = has_glmmTMB, fig.width = 10, fig.height = 6.5, out.width = "100%", fig.alt = "Six predictive-check histograms for the DSM. Member SDs and partner correlation are in the top row; dyad-average and half-difference summaries are in the bottom row. Red lines mark observed values."----
+dsm_simulations <- dyadMLM::simulate_dyad_responses(dsm_model, seed = 123)
+dyadMLM::check_partner_dependence(
+  dsm_simulations,
+  dyad = coupleID,
+  role = gender,
+  # Supply the fitting data because gender is not in the model formula.
+  data = cross_dsm_data
 )
 
 ## ----prepare-ild-dsm----------------------------------------------------------

@@ -22,6 +22,10 @@
 #' estimation, and model convergence. Each model must use the same untransformed
 #' response column.
 #'
+#' Because the test requires maximum-likelihood fits, models fitted with
+#' `priors` in `glmmTMB::glmmTMB()` are rejected. Their estimates are maximum a
+#' posteriori, not maximum likelihood.
+#'
 #' These checks establish that the models use equivalent observations. They
 #' cannot establish that one model is mathematically nested within the other.
 #' The caller remains responsible for supplying genuinely nested models. The
@@ -44,19 +48,29 @@
 #'     # All three observed compositions in `dyads_cross` are detected and retained
 #'     # by default. This example focuses on `female-male` dyads, so we restrict the
 #'     # analysis here.
-#'     keep_compositions = "female-male"
+#'     keep_compositions = "female-male",
+#'     include_arbitrary_member_contrast = TRUE,
+#'     seed = 123
 #'   )
 #'   full_data <- restricted_data
 #'
+#'   # Compare an exchangeable model with a distinguishable model.
 #'   restricted_model <- glmmTMB::glmmTMB(
-#'     closeness ~ 1 + us(1 | coupleID),
+#'     closeness ~ 1 +
+#'       us(1 | coupleID) +
+#'       us(0 + .member_contrast_arbitrary | coupleID),
+#'     dispformula = ~ 0,
 #'     data = restricted_data
 #'   )
+#'
 #'   full_model <- glmmTMB::glmmTMB(
-#'     closeness ~ gender + us(1 | coupleID),
+#'     closeness ~ 0 + gender +
+#'       us(0 + gender | coupleID),
+#'     dispformula = ~ 0,
 #'     data = full_data
 #'   )
 #'
+#'   # Test equal means and residual variances jointly.
 #'   compare_nested_models(restricted_model, full_model)
 #' }
 #'
@@ -102,6 +116,16 @@ validate_comparison_model <- function(model, name) {
     stop(
       sprintf(
         "The `%s` model was fitted with REML. Refit both models with `REML = FALSE` before comparing them.",
+        name
+      ),
+      call. = FALSE
+    )
+  }
+  # An empty prior specification is stored as a data frame without rows.
+  if (NROW(model$modelInfo$priors) > 0L) {
+    stop(
+      sprintf(
+        "The `%s` model was fitted with priors. Refit both models without `priors` before comparing them.",
         name
       ),
       call. = FALSE

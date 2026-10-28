@@ -19,10 +19,16 @@ dim_grid_helper <- if (file.exists("dim-grid.Rinc")) {
 sys.source(dim_grid_helper, envir = knitr::knit_global())
 
 diagram_device <- .vignette_diagram_device()
-knitr::opts_chunk$set(dev = diagram_device, fig.ext = diagram_device)
+knitr::opts_chunk$set(
+  dev = diagram_device,
+  fig.ext = diagram_device,
+  dev.args = list(bg = "transparent")
+)
 
 ## ----setup--------------------------------------------------------------------
 library(dyadMLM)
+
+## ----internal-setup, include=FALSE--------------------------------------------
 has_glmmTMB <- requireNamespace("glmmTMB", quietly = TRUE)
 has_htmltools <- requireNamespace("htmltools", quietly = TRUE)
 dim_fitted_alt <- "Fitted DIM diagram unavailable."
@@ -164,6 +170,16 @@ dim_reparameterization_grid(
   predictor_label = "Provided support",
   outcome_label = "the linear predictor",
   limit = 5
+)
+
+## ----check-cross-dim, dev.args = list(bg = "white"), eval = has_glmmTMB, fig.width = 8, fig.height = 6, out.width = "100%", fig.alt = "Four predictive-check histograms for exchangeable dyads: common member SD, partner correlation, dyad-average SD, and half-difference RMS. Red lines mark observed values."----
+dim_simulations <- dyadMLM::simulate_dyad_responses(dim_1, seed = 123)
+dyadMLM::check_partner_dependence(
+  dim_simulations,
+  dyad = coupleID,
+  role = gender,
+  # Supply the fitting data because gender is not in the model formula.
+  data = cross_exchangeable_data
 )
 
 ## ----prepare-ild-exchangeable-------------------------------------------------
