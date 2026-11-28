@@ -15,12 +15,24 @@ downloads](https://cranlogs.r-pkg.org/badges/grand-total/dyadMLM)](https://CRAN.
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.21481720-blue.svg)](https://doi.org/10.5281/zenodo.21481720)
 <!-- badges: end -->
 
+Dyadic data come from pairs of people, like romantic couples, a parent
+and a child, or a patient and a caregiver. The two members of a dyad are
+not independent, and their outcomes are often related. For this reason,
+their data should be analyzed together.
+
 `dyadMLM` provides tools for dyadic multilevel modeling with linear and
 generalized linear mixed-effects models.
 
-It provides functions for data preparation for various types of dyadic
-models and post-estimation tools for interpretation and checking of
-model assumptions.
+Its `prepare_dyad_data()` function checks whether the structure of the
+dyads is valid (for example, whether any dyad is coded with more than
+two members) and builds all the columns your models need. You then fit
+the models yourself with `glmmTMB` or `brms`, so you stay in control and
+know exactly what is being fitted. The vignettes provide guidance on how
+to fit which model in a variety of scenarios. After fitting, `dyadMLM`
+helps you compare models, test whether partners are distinguishable, and
+interpret the variances and partner correlations. It also checks whether
+a model fits the data well (similar to DHARMa) and reproduces the
+observed partner correlation.
 
 If you use `dyadMLM`, please cite it as:
 
@@ -82,11 +94,11 @@ for data requirements and examples of data preparation workflows.
 
 | Tool | glmmTMB | brms |
 |----|----|----|
-| [Compare nested models](https://pascal-kueng.github.io/dyadMLM/reference/compare_nested_models.html) | ✅ Supported | Not implemented · [Contribute](https://github.com/Pascal-Kueng/dyadMLM/blob/main/.github/CONTRIBUTING.md) |
+| [Compare nested models](https://pascal-kueng.github.io/dyadMLM/reference/compare_nested_models.html) | ✅ Supported | Not implemented · [Contribute](https://pascal-kueng.github.io/dyadMLM/CONTRIBUTING.html) |
 | [Recover exchangeable member variances and partner covariances](https://pascal-kueng.github.io/dyadMLM/reference/recover_exchangeable_covariance.html) | ✅ Point estimates | ✅ Posterior summaries and draws |
-| [Check partner dependence](https://pascal-kueng.github.io/dyadMLM/reference/check_partner_dependence.html)<sup>1</sup> | ✅ Experimental | Not implemented · [Contribute](https://github.com/Pascal-Kueng/dyadMLM/blob/main/.github/CONTRIBUTING.md) |
-| [Check residuals](https://pascal-kueng.github.io/dyadMLM/reference/check_dyad_residuals.html)<sup>1</sup> | ✅ Experimental | Not implemented · [Contribute](https://github.com/Pascal-Kueng/dyadMLM/blob/main/.github/CONTRIBUTING.md) |
-| [Check outcomes](https://pascal-kueng.github.io/dyadMLM/reference/check_dyad_outcomes.html)<sup>1</sup> | ✅ Experimental | Not implemented · [Contribute](https://github.com/Pascal-Kueng/dyadMLM/blob/main/.github/CONTRIBUTING.md) |
+| [Check partner dependence](https://pascal-kueng.github.io/dyadMLM/reference/check_partner_dependence.html)<sup>1</sup> | ✅ Experimental | Not implemented · [Contribute](https://pascal-kueng.github.io/dyadMLM/CONTRIBUTING.html) |
+| [Check residuals](https://pascal-kueng.github.io/dyadMLM/reference/check_dyad_residuals.html)<sup>1</sup> | ✅ Experimental | Not implemented · [Contribute](https://pascal-kueng.github.io/dyadMLM/CONTRIBUTING.html) |
+| [Check outcomes](https://pascal-kueng.github.io/dyadMLM/reference/check_dyad_outcomes.html)<sup>1</sup> | ✅ Experimental | Not implemented · [Contribute](https://pascal-kueng.github.io/dyadMLM/CONTRIBUTING.html) |
 
 <sup>1</sup> Predictive checks compare the *observed* data and residuals
 with those simulated from the fitted model (similar to what the
@@ -450,4 +462,4 @@ through
 
 Documentation, examples, tests, reviews, and code contributions are all
 welcome. See the [contribution
-guide](https://github.com/Pascal-Kueng/dyadMLM/blob/main/.github/CONTRIBUTING.md).
+guide](https://pascal-kueng.github.io/dyadMLM/CONTRIBUTING.html).

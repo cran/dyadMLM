@@ -93,6 +93,8 @@ supply \code{member} and \code{time}.
 }
 \section{Reading the plots}{
 
+\subsection{What the plots show}{
+
 Blue histograms show simulated summaries. Red lines mark observed values.
 Dashed lines enclose the middle 95\% of simulations (no formal confidence
 intervals).
@@ -119,6 +121,9 @@ because it depends on how partners are ordered. Positive values indicate
 greater variance for the first named role. Negative values indicate greater
 variance for the second.
 }
+}
+
+\subsection{Reading differences and flags}{
 
 An observed value far from most simulated values may indicate that the
 model does not reproduce that feature of the data well.
@@ -138,12 +143,21 @@ reason to reject the model. The
 \href{https://pascal-kueng.github.io/dyadMLM/articles/covariance-pooling.html}{covariance-pooling study}
 illustrates detection and false alarms when checking each composition.
 
+Model-centring can cause false alarms when the model has many fixed effects
+that are constant within a dyad and the data have few dyads. In simulations
+with 30 dyads and 8 such fixed effects, a correct model was flagged in about
+one of six datasets, where 5\% is intended. The predictions were fitted to
+the observed responses only, so the observed partner correlation fell below
+the simulated range. Fixed effects that are constant within a dyad and
+occasion, such as day dummies, had a smaller effect of the same kind.
+
 A flexible covariance model will usually reproduce features it estimated from
 the same data. Agreement alone therefore does not establish good fit.
 For example, pooled summaries (\code{role = NULL}) of a Gaussian model with an
 unconstrained exchangeable covariance, as below, agree almost by construction.
 Use a suitable model comparison to formally test a specific covariance
 restriction when both models can be fitted (see \code{\link[=compare_nested_models]{compare_nested_models()}}).
+}
 }
 
 \section{Repeated occasions}{
@@ -180,6 +194,10 @@ If the model omits temporal dependence, its covariance estimates can be
 biased, and these checks may not reveal it.
 \item These checks can be misleading when the model includes lagged outcomes
 as predictors.
+\item These checks compare response variances and correlations, not how a
+predictor's effect varies across dyads or members. They are not designed
+to detect an omitted random slope. Instead, use a model comparison (see
+\code{\link[=compare_nested_models]{compare_nested_models()}}).
 }
 }
 

@@ -259,7 +259,10 @@ This contrast is `+1` for one member and `-1` for the other. The exchangeable
 residual structure is represented by two separate random-effects terms: a
 shared dyad random intercept and a random coefficient for this difference
 column. Additional random slopes can be included in both blocks without
-changing this logic.
+changing this logic. Use the `.member_contrast_*` column only in a
+random-effect block of its own, separate from the shared block. If results
+change with `seed`, the column is used in another part of the model, for
+example as a fixed effect.
 
 We fit a simple exchangeable APIM and then use
 `dyadMLM::recover_exchangeable_covariance()` to back-transform its
@@ -391,9 +394,7 @@ dyadMLM::compare_nested_models(
 
 The test provides evidence against all restrictions jointly, but it does not
 show which parameter differs. The helper also cannot determine whether the
-models are mathematically nested. That remains a modeling requirement. The
-usual chi-squared reference distribution may be unreliable when a tested
-variance parameter lies on its boundary.
+models are mathematically nested. That remains a modeling requirement.
 
 ## Checking partner dependence {#checking-partner-dependence}
 
@@ -608,9 +609,23 @@ ild_distinguishable_model <- glmmTMB::glmmTMB(
          coupleID:diaryday),
   dispformula = ~ 0,
   family = gaussian(),
-  data = ild_distinguishable_data
+  data = ild_distinguishable_data,
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  control = glmmTMB::glmmTMBControl(
+    zerodisp_val = log(0.001 * sd(ild_distinguishable_data$closeness))
+  )
 )
 ```
+
+This model sets `zerodisp_val` in its `control` argument, which helps avoid a
+wrong "false convergence" warning. With `dispformula = ~ 0`, glmmTMB fixes the
+residual SD at a very small value (about 0.0001). In diary models, the optimizer
+then sometimes reports "false convergence (8)", even when the estimates are
+fine, because it freaks out about the small manually set value. Here the
+residual SD is fixed at 0.1% of the outcome's SD, instead of the default 0.0001.
+This removes the warning and is still negligible for the variance-covariance
+matrix we model with the random effects. This setting does not hide real
+problems.
 
 #### Adding role-specific residual AR(1) {#distinguishable-residual-ar1}
 
@@ -664,8 +679,10 @@ ild_distinguishable_ar_model <- glmmTMB::glmmTMB(
   dispformula = ~ 0,
   family = gaussian(),
   data = ild_distinguishable_data,
-  # Non-default settings help this example converge.
-  control = glmmTMB::glmmTMBControl(profile = TRUE)
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  control = glmmTMB::glmmTMBControl(
+    zerodisp_val = log(0.001 * sd(ild_distinguishable_data$closeness))
+  )
 )
 
 glmmTMB::VarCorr(ild_distinguishable_ar_model)
@@ -675,6 +692,31 @@ The two AR standard deviations and correlations describe each role's persistent
 component. They are not correlations of the complete residual and do not
 represent partner influence. The dyad-day block continues to describe the
 remaining same-day variances and partner covariance.
+
+#### Unequally spaced occasions {#unequal-spacing-ou}
+
+`ar1()` assumes equally spaced occasions and goes by position. This works, for
+instance, for daily diary data with one report per day at around the same time
+of day. However, with unequal spacing, such as several reports per day with a
+longer gap overnight, or with irregular intervals, `ar1()` would force the
+residual correlation to be the same for longer and shorter gaps, which is
+incorrect. In this case, `ou()` can be used to model continuous-time
+autocorrelation. It uses the actual elapsed time instead, so persistence is
+weaker across longer gaps. With equally spaced occasions, `ar1()` and `ou()`
+give the same fit.
+
+```{r ild-ou-instead-of-ar1, eval = FALSE}
+# Time since the start of the study, for example in hours.
+# numFactor() must be applied to the data. It does not work inside the formula.
+data$elapsed_time <- glmmTMB::numFactor(data$hours)
+
+# Distinguishable dyads: replace the two ar1() terms with
+ou(0 + .is_female:elapsed_time | coupleID) +
+ou(0 + .is_male:elapsed_time | coupleID)
+
+# Exchangeable dyads: replace the ar1() term with
+ou(0 + elapsed_time | coupleID:personID)
+```
 
 #### Random slopes
 
@@ -753,6 +795,10 @@ ild_apim_model <- glmmTMB::glmmTMB(
   , dispformula = ~ 0
   , family = gaussian()
   , data = ild_apim_data
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  , control = glmmTMB::glmmTMBControl(
+      zerodisp_val = log(0.001 * sd(ild_apim_data$closeness))
+    )
 )
 
 summary(ild_apim_model)
@@ -792,21 +838,24 @@ ild_exchangeable_ar_model <- glmmTMB::glmmTMB(
   dispformula = ~ 0,
   family = gaussian(),
   data = ild_apim_data,
-  # Non-default settings help this example converge.
-  control = glmmTMB::glmmTMBControl(profile = TRUE)
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  control = glmmTMB::glmmTMBControl(
+    zerodisp_val = log(0.001 * sd(ild_apim_data$closeness))
+  )
 )
 
 glmmTMB::VarCorr(ild_exchangeable_ar_model)
 ```
 
 The pooled AR parameters describe the persistent within-member component. The
-dyad-day blocks continue to describe same-day partner covariance.
+dyad-day blocks continue to describe same-day partner covariance. For unequally
+spaced occasions, see [`ou()`](#unequal-spacing-ou).
 
 For the fitted AR model, we can recover the member-level covariance matrices for
 both the stable dyad effects and the same-occasion residual dependence. The two
 matched block pairs are returned separately:
 
-```{r backtransform-ild-exchangeable-apim, eval = has_glmmTMB}
+```{r backtransform-ild-exchangeable-apim, eval = has_glmmTMB, warning = FALSE}
 
 recovered_covariance <- dyadMLM::recover_exchangeable_covariance(
   ild_exchangeable_ar_model
@@ -815,6 +864,37 @@ recovered_covariance <- dyadMLM::recover_exchangeable_covariance(
 print(recovered_covariance)
 
 ```
+
+When an AR(1) term is in the model in addition to the same-occasion terms that
+represent the level-1 residual structure (here `... | coupleID:diaryday`), the
+residual covariance is decomposed into two parts:
+
+- The part of the residual that persists across days. The AR(1) correlation
+  represents how strongly this part is correlated from one day to the next, and
+  the AR(1) standard deviation represents how large it is.
+- The part of the residual that does **not** persist across days. This is the
+  same-day residual variance that is back-transformed via
+  `recover_exchangeable_covariance()` (the second pair). Its partner
+  correlation describes only this day-specific part.
+
+For the whole same-day residual, add the AR(1) variance to each member's
+variance. The model treats the partners' persistent parts as unrelated, so the
+covariance stays the same:
+
+```{r same-day-residual-with-ar1, eval = has_glmmTMB}
+ar1_block <- glmmTMB::VarCorr(
+  ild_exchangeable_ar_model
+)$cond[["coupleID.personID"]]
+ar1_variance <- ar1_block[1, 1]
+
+whole_same_day <- recovered_covariance$pair_2$varcov + diag(ar1_variance, 2)
+sqrt(diag(whole_same_day)) # SDs
+stats::cov2cor(whole_same_day) # partner correlation
+```
+
+Report this value as the same-day partner correlation. The second pair alone
+gives a correlation further from zero, because it leaves out the persistent
+part.
 
 The `cwp` terms estimate actor and partner associations for occasion-specific
 deviations from each member's usual support. The `cbp` terms estimate actor and
@@ -846,7 +926,8 @@ ild_apim_random_slope_model <- update(
   control = glmmTMB::glmmTMBControl(
     profile = TRUE,
     optimizer = stats::optim,
-    optArgs = list(method = "BFGS")
+    optArgs = list(method = "BFGS"),
+    zerodisp_val = log(0.001 * sd(ild_apim_data$closeness))
   )
 )
 
@@ -956,9 +1037,10 @@ print(no_contrast_block_covariance, representation = "sdcor")
 ```
 
 These are constraints on the stable dyad-level random effects, not on the
-same-occasion residual structure. Because variance constraints lie on the
-boundary of the parameter space, the usual chi-squared reference distribution
-for the likelihood-ratio tests should be interpreted cautiously.
+same-occasion residual structure. Both comparisons remove variances. Because a
+variance cannot be negative, their p-values are too large, so the tests favor
+the smaller model somewhat too often
+[@selfAsymptoticPropertiesMaximum1987; @stramVarianceComponentsTesting1994].
 
 
 ### When carryover is the research question {#dynamic-models}
@@ -1029,7 +1111,8 @@ lagged_outcome_example <- glmmTMB::glmmTMB(
   , control = glmmTMB::glmmTMBControl(
       profile = TRUE,
       optimizer = stats::optim,
-      optArgs = list(method = "BFGS")
+      optArgs = list(method = "BFGS"),
+      zerodisp_val = log(0.001 * sd(ild_apim_data_dynamic$closeness))
     )
 )
 ```

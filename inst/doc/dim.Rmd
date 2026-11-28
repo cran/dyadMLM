@@ -258,13 +258,13 @@ interpreted in units of the outcome, here closeness:
   expected couple-average closeness. Equivalently, each member's expected
   closeness is 1.55 points higher.
 
-- The within-dyad effect estimate (about 0.90) means that a one-point difference
-  in provided support between partners is associated with a 0.90-point difference
+- The within-dyad effect estimate (about 0.84) means that a one-point difference
+  in provided support between partners is associated with a 0.84-point difference
   in their expected closeness, holding their average support constant.
   In member terms, suppose one member is 0.5 points above the dyad
   mean and the other is 0.5 points below it. Their expected closeness is then
-  about 0.45 points above and below the couple's predicted mean, respectively,
-  so they are expected to differ by 0.90 points in closeness.
+  about 0.42 points above and below the couple's predicted mean, respectively,
+  so they are expected to differ by 0.84 points in closeness.
 
 Because the Gaussian DIM is the exchangeability-constrained version of the full
 DSM, exchangeability can also be tested by comparing these nested models. This
@@ -544,6 +544,10 @@ dim_ILD <- glmmTMB::glmmTMB(
   , dispformula = ~ 0
   , family = gaussian()
   , data = ild_exchangeable_data
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  , control = glmmTMB::glmmTMBControl(
+      zerodisp_val = log(0.001 * sd(ild_exchangeable_data$closeness))
+    )
 )
 
 summary(dim_ILD)
@@ -584,7 +588,10 @@ dim_ILD_ar_model <- glmmTMB::glmmTMB(
   family = gaussian(),
   data = ild_exchangeable_data,
   # Non-default settings help this example converge.
-  control = glmmTMB::glmmTMBControl(profile = TRUE)
+  control = glmmTMB::glmmTMBControl(
+    profile = TRUE,
+    zerodisp_val = log(0.001 * sd(ild_exchangeable_data$closeness))
+  )
 )
 
 glmmTMB::VarCorr(dim_ILD_ar_model)
@@ -593,7 +600,8 @@ glmmTMB::VarCorr(dim_ILD_ar_model)
 See the [exchangeable APIM AR(1) section](apim.html#exchangeable-residual-ar1)
 for the distinction between the persistent within-member component and same-day
 partner covariance. To keep this example focused, both models omit the actor
-random slopes that are also present in the simulation.
+random slopes that are also present in the simulation. For unequally spaced
+occasions, see [`ou()`](apim.html#unequal-spacing-ou).
 
 ### Interpretation of concurrent ILD DIM coefficients
 

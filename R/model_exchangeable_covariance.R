@@ -107,13 +107,6 @@
 #' composition-specific blocks, it must be zero where `shared_indicator` is
 #' zero.
 #'
-#' The function checks whether both positions occur within each supported
-#' fitted grouping unit. It rejects coding when no group contains both
-#' positions. For custom difference indicators supplied through
-#' `block_pairings`, it also warns when only some groups are one-sided, which
-#' can result from fitted-row filtering, and when stable member assignments
-#' cannot be verified across repeated rows without a member identifier.
-#'
 #' @section What omitted blocks and terms mean:
 #' `recover_exchangeable_covariance()` only describes constraints that were already imposed
 #' when the model was fitted. It does not remove a block, set a variance to zero,
@@ -142,6 +135,10 @@
 #' a warning. See the vignette's
 #' [extension to exchangeable random slopes](https://pascal-kueng.github.io/dyadMLM/articles/apim.html#exchangeable-random-slope-back-transformation)
 #' section for the manual calculation.
+#'
+#' Fit Gaussian `glmmTMB` models with `dispformula = ~ 0`. Otherwise part of
+#' each member's variance stays in the residual variance, which the recovered
+#' covariance does not include.
 #'
 #' In `brms`, cross-sectional and same-occasion partner dependence can be
 #' represented directly with
@@ -172,6 +169,10 @@
 #'   `varcov` and `sdcor` are matrices, except when `posterior = "draws"` for a
 #'   `brms` model, where they are draw by coefficient by coefficient arrays.
 #'   `brms` quantities are transformed draw by draw before summarizing.
+#'   For `brms` summaries (`posterior = "mean"` or `"median"`), `varcov` and
+#'   `sdcor` are summarized separately, element by element, and therefore need
+#'   not agree. The median is also taken element by element, so the resulting
+#'   matrix need not be a valid covariance matrix.
 #'
 #' @seealso The
 #'   [exchangeable APIM vignette](https://pascal-kueng.github.io/dyadMLM/articles/apim.html#exchangeable-residual-structure)
@@ -215,6 +216,16 @@ recover_exchangeable_covariance <- function(
 
   # 1. Normalize backend-specific random-effect blocks and covariance estimates.
   extracted <- extract_exchangeable_residual_blocks(model)
+
+  # A brms `unstr()` term is not a random-effect block, so no pair holds it.
+  if (identical(extracted$backend, "brms") &&
+      "unstr" %in% all.names(model$formula$formula)) {
+    message(
+      "The model has an `unstr()` term. It estimates the residual ",
+      "correlation directly, so this output does not include it. Read it ",
+      "from `summary(model)` (`cortime`)."
+    )
+  }
 
   # 2. Recover the fitted rows so indicator coding can be checked.
   model_frame <- tryCatch(
@@ -329,8 +340,86 @@ recover_exchangeable_covariance <- function(
       call. = FALSE
     )
   }
+  if (identical(extracted$backend, "glmmTMB")) {
+    warn_about_singular_fit(model, results, matched_pairs)
+  }
   class(results) <- c("exchangeable_covariance", "list")
   return(results)
+}
+
+# Warn about singular fits in a glmmTMB model. Every term of every pair is
+# checked for two cases:
+# 1. Its SD is practically zero: the SD times the typical size of the term's
+#    predictor is below 1% of the outcome SD. This needs the outcome's scale,
+#    so it covers Gaussian identity-link models only.
+# 2. Its partner correlation is +1 or -1, because the variance in one of the
+#    pair's two blocks is practically zero.
+# Both cases follow lme4::isSingular(), which also flags variances near zero
+# and correlations near +1 or -1. The cutoffs (1% and 0.999) are somewhat
+# arbitrary. They are looser than lme4's tolerance of 1e-4, because glmmTMB
+# estimates log-SDs and stops at small values instead of zero. There is no
+# consensus on a tolerance yet, so adapt the cutoffs once there is one.
+warn_about_singular_fit <- function(model, results, pairs) {
+  family <- stats::family(model)
+  frame <- stats::model.frame(model)
+  outcome_sd <- NA_real_
+  if (identical(family$family, "gaussian") &&
+      identical(family$link, "identity")) {
+    outcome_sd <- stats::sd(stats::model.response(frame))
+  }
+
+  notes <- character()
+  for (i in seq_along(pairs)) {
+    pair <- pairs[[i]]
+    sdcor <- results[[i]]$sdcor
+    terms <- pair$underlying_terms
+    for (k in seq_along(terms)) {
+      term <- terms[[k]]
+      label <- paste0("`", term, "` in `", names(results)[[i]], "`")
+
+      # 1. Practically zero SD. Both members have the same SD. The predictor's
+      # size is unknown for some terms, for example for interactions.
+      predictor_size <- NA_real_
+      if (identical(term, "(Intercept)")) {
+        predictor_size <- 1
+      } else if (term %in% names(frame) && is.numeric(frame[[term]])) {
+        predictor_size <- sqrt(mean(frame[[term]]^2))
+      }
+      effect_size <- sdcor[k, k] * predictor_size
+      # An SD of exactly zero gives `NA` correlations and its own warning.
+      if (isTRUE(effect_size > 0 && effect_size < 0.01 * outcome_sd)) {
+        notes <- c(notes, paste0(
+          label, ": the SD is practically zero (below 1% of the outcome SD). ",
+          "Its correlations are not interpretable. Consider removing this ",
+          "random effect."
+        ))
+        next
+      }
+
+      # 2. Partner correlation of +1 or -1. A term fitted in only one block is
+      # there by design.
+      in_both_blocks <- !is.na(pair$shared_term_indices[[k]]) &&
+        !is.na(pair$difference_term_indices[[k]])
+      partner_correlation <- sdcor[k, length(terms) + k]
+      if (in_both_blocks && isTRUE(abs(partner_correlation) > 0.999)) {
+        notes <- c(notes, paste0(
+          label, ": the partner correlation is ",
+          if (partner_correlation > 0) "+1" else "-1",
+          ", because the variance in the ",
+          if (partner_correlation > 0) "difference" else "shared",
+          " block is practically zero. Consider removing the term from that ",
+          "block."
+        ))
+      }
+    }
+  }
+  if (length(notes) > 0L) {
+    warning(
+      "Singular fit:\n\n- ", paste(notes, collapse = "\n- "),
+      call. = FALSE
+    )
+  }
+  return(invisible(NULL))
 }
 
 #' Print recovered exchangeable member-level covariance
@@ -1959,6 +2048,27 @@ warn_about_exchangeable_residual_level <- function(extracted, pairs) {
     )
   }
 
+  # Terms with a time structure, such as ar1() or ou(), belong to no pair.
+  # Their variance is part of the same-occasion residual, but not of the
+  # recovered covariance. glmmTMB terms start with their structure's name.
+  time_structures <- c(
+    "ar1", "hetar1", "ou", "exp", "gau", "mat", "toep", "homtoep"
+  )
+  paired_blocks <- integer()
+  for (pair in pairs) {
+    paired_blocks <- c(
+      paired_blocks, pair$shared_block_index, pair$difference_block_index
+    )
+  }
+  time_structured_terms <- character()
+  for (j in seq_along(extracted$blocks)) {
+    term <- extracted$blocks[[j]]$term
+    structure <- sub("\\(.*$", "", term)
+    if (!j %in% paired_blocks && structure %in% time_structures) {
+      time_structured_terms <- c(time_structured_terms, term)
+    }
+  }
+
   for (i in seq_along(pairs)) {
     pair <- pairs[[i]]
     if (!may_be_exchangeable_residual_level(extracted, pair)) {
@@ -1987,14 +2097,16 @@ warn_about_exchangeable_residual_level <- function(extracted, pairs) {
     details <- character()
 
     if (identical(extracted$backend, "brms")) {
-      if (identical(pair$shared_indicator, "1")) {
+      if (identical(pair$shared_indicator, "1") &&
+          isTRUE(extracted$gaussian)) {
         details <- c(details, paste0(
-          "For `brms`, if this pair is intended to model residual dependence, ",
-          "the model should usually be refitted with a direct ",
+          "For `brms`, a Gaussian model also estimates a residual variance ",
+          "(sigma^2), which the recovered covariance does not include. To ",
+          "get the whole residual covariance, refit with a direct ",
           "`unstr(time = member_position, gr = residual_group)` ",
           "structure. See `?recover_exchangeable_covariance`."
         ))
-      } else {
+      } else if (!identical(pair$shared_indicator, "1")) {
         details <- c(details, paste0(
           "For `brms`, one response cannot contain separate composition-specific ",
           "`unstr()` structures. Use `glmmTMB` for Gaussian mixed-dyad ",
@@ -2003,6 +2115,27 @@ warn_about_exchangeable_residual_level <- function(extracted, pairs) {
           "See `?recover_exchangeable_covariance`."
         ))
       }
+    }
+
+    if (!is.null(extracted$residual_variance)) {
+      details <- c(details, paste0(
+        "The model also has a residual variance of ",
+        format(signif(extracted$residual_variance, 3)),
+        ". The recovered covariance does not include it, so member variances ",
+        "are too small and partner correlations too far from zero. Refit the ",
+        "model with `dispformula = ~ 0` to move this variance into the ",
+        "random effects."
+      ))
+    }
+
+    if (length(time_structured_terms) > 0L) {
+      details <- c(details, paste0(
+        "The model also has ", format_terms(time_structured_terms),
+        ". The recovered covariance does not include the variance of such ",
+        "terms, so it does not describe the whole same-occasion residual. ",
+        "See 'Adding pooled residual AR(1)' in ",
+        "`vignette(\"apim\", package = \"dyadMLM\")`."
+      ))
     }
 
     omitted_shared <- pair$underlying_terms[
@@ -2359,10 +2492,24 @@ glmmTMB_extract_exchangeable_residual_blocks <- function(model) {
       covariance = covariance_array
     )
   }
+
+  # A Gaussian model has a residual variance outside all random-effect blocks.
+  # Keep it unless it is a negligible share of the outcome variance, as it is
+  # when `dispformula = ~ 0` fixes it near zero. `sigma()` is NA when the
+  # dispersion model has predictors.
+  residual_variance <- NULL
+  if (identical(stats::family(model)$family, "gaussian")) {
+    outcome <- stats::model.response(stats::model.frame(model))
+    if (isTRUE(stats::sigma(model)^2 > 0.001 * stats::var(outcome))) {
+      residual_variance <- stats::sigma(model)^2
+    }
+  }
+
   return(list(
     backend = "glmmTMB",
     blocks = blocks,
-    group_ids = group_ids
+    group_ids = group_ids,
+    residual_variance = residual_variance
   ))
 }
 
@@ -2547,6 +2694,7 @@ brms_extract_exchangeable_residual_blocks <- function(model) {
   return(list(
     backend = "brms",
     blocks = blocks,
-    group_ids = group_ids
+    group_ids = group_ids,
+    gaussian = identical(stats::family(model)$family, "gaussian")
   ))
 }

@@ -25,8 +25,9 @@
 #' @param member Column identifying a person or the member within dyad.
 #' @param role Optional column identifying a stable member role, such as gender.
 #'   Non-missing values must be consistent within each `dyad` x `member` and
-#'   must not contain `_x_`. In repeated-measures data, an observed role is
-#'   propagated to missing rows for the same member within a dyad.
+#'   must not start with `x_`, end with `_x`, or contain `_x_`. Leading and
+#'   trailing spaces are removed. In repeated-measures data, an observed role
+#'   is propagated to missing rows for the same member within a dyad.
 #'   `missing_role` controls dyads in which a member has no non-missing role on
 #'   any row. If no role is supplied, all dyads are treated as the same type of
 #'   exchangeable dyads.
@@ -109,7 +110,10 @@
 #'   dyad. Conflicting non-missing roles always cause an error. Ignored when no
 #'   `role` column is supplied.
 #' @param seed Optional seed for random `.member_contrast_*` sign assignment.
-#'   If `NULL`, the current R session's RNG state is used.
+#'   If `NULL`, the current R session's RNG state is used. Use a
+#'   `.member_contrast_*` column only in a random-effect block of its own,
+#'   separate from the shared block. If results change with `seed`, the column
+#'   is used in another part of the model, for example as a fixed effect.
 #' @param short_colnames Whether to use shorter composition-dependent generated
 #'   column names when the final data contain one composition. The default `TRUE`
 #'   omits the redundant composition label from `.is_*` and
@@ -143,7 +147,10 @@
 #'   `apim_predictors`, and `dim_predictors`, as well as `dsm_predictors` and
 #'   `dsm_role_order` when applicable. The `generated_columns` table records each
 #'   package-generated column retained in the returned data. Modifying prepared
-#'   data does not automatically regenerate package-generated columns.
+#'   data does not automatically regenerate package-generated columns. Use a
+#'   `.member_contrast_*` column only in a random-effect block of its own,
+#'   separate from the shared block. If results change with `seed`, the column
+#'   is used in another part of the model, for example as a fixed effect.
 #'
 #' @examples
 #' data <- data.frame(

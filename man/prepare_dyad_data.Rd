@@ -38,8 +38,9 @@ one row per observed time point.}
 
 \item{role}{Optional column identifying a stable member role, such as gender.
 Non-missing values must be consistent within each \code{dyad} x \code{member} and
-must not contain \verb{_x_}. In repeated-measures data, an observed role is
-propagated to missing rows for the same member within a dyad.
+must not start with \code{x_}, end with \verb{_x}, or contain \verb{_x_}. Leading and
+trailing spaces are removed. In repeated-measures data, an observed role
+is propagated to missing rows for the same member within a dyad.
 \code{missing_role} controls dyads in which a member has no non-missing role on
 any row. If no role is supplied, all dyads are treated as the same type of
 exchangeable dyads.}
@@ -134,7 +135,10 @@ dyad. Conflicting non-missing roles always cause an error. Ignored when no
 \code{role} column is supplied.}
 
 \item{seed}{Optional seed for random \verb{.member_contrast_*} sign assignment.
-If \code{NULL}, the current R session's RNG state is used.}
+If \code{NULL}, the current R session's RNG state is used. Use a
+\verb{.member_contrast_*} column only in a random-effect block of its own,
+separate from the shared block. If results change with \code{seed}, the column
+is used in another part of the model, for example as a fixed effect.}
 
 \item{short_colnames}{Whether to use shorter composition-dependent generated
 column names when the final data contain one composition. The default \code{TRUE}
@@ -172,7 +176,10 @@ predictor metadata such as \code{temporal_decompositions}, \code{lag1_predictors
 \code{apim_predictors}, and \code{dim_predictors}, as well as \code{dsm_predictors} and
 \code{dsm_role_order} when applicable. The \code{generated_columns} table records each
 package-generated column retained in the returned data. Modifying prepared
-data does not automatically regenerate package-generated columns.
+data does not automatically regenerate package-generated columns. Use a
+\verb{.member_contrast_*} column only in a random-effect block of its own,
+separate from the shared block. If results change with \code{seed}, the column
+is used in another part of the model, for example as a fixed effect.
 }
 \description{
 Validates dyadic data, records the structural variables, and adds metadata

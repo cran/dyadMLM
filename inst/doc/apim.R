@@ -273,7 +273,11 @@ ild_distinguishable_model <- glmmTMB::glmmTMB(
          coupleID:diaryday),
   dispformula = ~ 0,
   family = gaussian(),
-  data = ild_distinguishable_data
+  data = ild_distinguishable_data,
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  control = glmmTMB::glmmTMBControl(
+    zerodisp_val = log(0.001 * sd(ild_distinguishable_data$closeness))
+  )
 )
 
 ## ----fit-ild-distinguishable-ar1, eval = has_glmmTMB--------------------------
@@ -318,11 +322,25 @@ ild_distinguishable_ar_model <- glmmTMB::glmmTMB(
   dispformula = ~ 0,
   family = gaussian(),
   data = ild_distinguishable_data,
-  # Non-default settings help this example converge.
-  control = glmmTMB::glmmTMBControl(profile = TRUE)
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  control = glmmTMB::glmmTMBControl(
+    zerodisp_val = log(0.001 * sd(ild_distinguishable_data$closeness))
+  )
 )
 
 glmmTMB::VarCorr(ild_distinguishable_ar_model)
+
+## ----ild-ou-instead-of-ar1, eval = FALSE--------------------------------------
+# # Time since the start of the study, for example in hours.
+# # numFactor() must be applied to the data. It does not work inside the formula.
+# data$elapsed_time <- glmmTMB::numFactor(data$hours)
+# 
+# # Distinguishable dyads: replace the two ar1() terms with
+# ou(0 + .is_female:elapsed_time | coupleID) +
+# ou(0 + .is_male:elapsed_time | coupleID)
+# 
+# # Exchangeable dyads: replace the ar1() term with
+# ou(0 + elapsed_time | coupleID:personID)
 
 ## ----ild-distinguishable-random-slopes, eval = FALSE--------------------------
 # us(
@@ -375,6 +393,10 @@ ild_apim_model <- glmmTMB::glmmTMB(
   , dispformula = ~ 0
   , family = gaussian()
   , data = ild_apim_data
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  , control = glmmTMB::glmmTMBControl(
+      zerodisp_val = log(0.001 * sd(ild_apim_data$closeness))
+    )
 )
 
 summary(ild_apim_model)
@@ -407,13 +429,15 @@ ild_exchangeable_ar_model <- glmmTMB::glmmTMB(
   dispformula = ~ 0,
   family = gaussian(),
   data = ild_apim_data,
-  # Non-default settings help this example converge.
-  control = glmmTMB::glmmTMBControl(profile = TRUE)
+  # A slightly larger fixed residual SD avoids wrong false-convergence warnings.
+  control = glmmTMB::glmmTMBControl(
+    zerodisp_val = log(0.001 * sd(ild_apim_data$closeness))
+  )
 )
 
 glmmTMB::VarCorr(ild_exchangeable_ar_model)
 
-## ----backtransform-ild-exchangeable-apim, eval = has_glmmTMB------------------
+## ----backtransform-ild-exchangeable-apim, eval = has_glmmTMB, warning = FALSE----
 
 recovered_covariance <- dyadMLM::recover_exchangeable_covariance(
   ild_exchangeable_ar_model
@@ -421,6 +445,16 @@ recovered_covariance <- dyadMLM::recover_exchangeable_covariance(
 
 print(recovered_covariance)
 
+
+## ----same-day-residual-with-ar1, eval = has_glmmTMB---------------------------
+ar1_block <- glmmTMB::VarCorr(
+  ild_exchangeable_ar_model
+)$cond[["coupleID.personID"]]
+ar1_variance <- ar1_block[1, 1]
+
+whole_same_day <- recovered_covariance$pair_2$varcov + diag(ar1_variance, 2)
+sqrt(diag(whole_same_day)) # SDs
+stats::cov2cor(whole_same_day) # partner correlation
 
 ## ----fit-ild-exchangeable-random-slopes, eval = has_glmmTMB-------------------
 ild_apim_random_slope_model <- update(
@@ -438,7 +472,8 @@ ild_apim_random_slope_model <- update(
   control = glmmTMB::glmmTMBControl(
     profile = TRUE,
     optimizer = stats::optim,
-    optArgs = list(method = "BFGS")
+    optArgs = list(method = "BFGS"),
+    zerodisp_val = log(0.001 * sd(ild_apim_data$closeness))
   )
 )
 
@@ -557,7 +592,8 @@ ild_apim_data_dynamic <- dyadMLM::prepare_dyad_data(
 #   , control = glmmTMB::glmmTMBControl(
 #       profile = TRUE,
 #       optimizer = stats::optim,
-#       optArgs = list(method = "BFGS")
+#       optArgs = list(method = "BFGS"),
+#       zerodisp_val = log(0.001 * sd(ild_apim_data_dynamic$closeness))
 #     )
 # )
 

@@ -98,8 +98,12 @@ test_that("backend adapters return aligned common block records", {
   )
   glmm_blocks <- glmmTMB_extract_exchangeable_residual_blocks(glmm_model)
 
-  expect_named(glmm_blocks, c("backend", "blocks", "group_ids"))
-  expect_named(brms_blocks, c("backend", "blocks", "group_ids"))
+  expect_named(
+    glmm_blocks,
+    c("backend", "blocks", "group_ids", "residual_variance")
+  )
+  expect_named(brms_blocks, c("backend", "blocks", "group_ids", "gaussian"))
+  expect_true(brms_blocks$gaussian)
   expect_length(glmm_blocks$blocks, 4)
   expect_length(brms_blocks$blocks, 4)
   expect_equal(glmm_blocks$group_ids, brms_blocks$group_ids)
@@ -365,6 +369,32 @@ test_that("brms ignores non-mean random effects", {
   )
   expect_length(blocks$blocks, 1L)
   expect_equal(blocks$blocks[[1L]]$coefficients, c("(Intercept)", "time"))
+})
+
+test_that("a brms `unstr()` term gives a message", {
+  skip_if_not_installed("brms")
+
+  data <- data.frame(
+    outcome = stats::rnorm(20),
+    couple = factor(rep(seq_len(10), each = 2)),
+    position = rep(c("a", "b"), 10)
+  )
+  model <- brms::brm(
+    outcome ~ 1 + unstr(time = position, gr = couple),
+    data = data,
+    empty = TRUE
+  )
+
+  # The model has no random-effect blocks, so the function still stops.
+  expect_message(
+    expect_error(
+      recover_exchangeable_covariance(model),
+      "difference block was found",
+      fixed = TRUE
+    ),
+    "The model has an `unstr()` term",
+    fixed = TRUE
+  )
 })
 
 test_that("automatic matching aligns groups and coefficient order", {
@@ -1614,7 +1644,8 @@ test_that("residual-level warnings explain brms, omissions, and slopes", {
   extracted <- list(
     backend = "brms",
     blocks = blocks,
-    group_ids = list(coupleID = rep(seq_len(3L), each = 2L))
+    group_ids = list(coupleID = rep(seq_len(3L), each = 2L)),
+    gaussian = TRUE
   )
 
   warning_text <- NULL
@@ -1646,6 +1677,11 @@ test_that("residual-level warnings explain brms, omissions, and slopes", {
     fixed = TRUE
   )
   expect_match(warning_text, "For `brms`", fixed = TRUE)
+  expect_match(
+    warning_text,
+    "(sigma^2), which the recovered covariance does not include",
+    fixed = TRUE
+  )
   expect_match(warning_text, "unstr(time = member_position", fixed = TRUE)
   expect_match(
     warning_text,
@@ -1688,6 +1724,14 @@ test_that("residual-level warnings explain brms, omissions, and slopes", {
     "separate composition-specific `unstr()` structures",
     fixed = TRUE
   )
+
+  # The sigma sentence is for Gaussian models only.
+  non_gaussian <- extracted
+  non_gaussian$gaussian <- FALSE
+  warnings <- testthat::capture_warnings(
+    warn_about_exchangeable_residual_level(non_gaussian, list(pair))
+  )
+  expect_false(grepl("For `brms`", warnings[[1L]], fixed = TRUE))
 
   # A wholly omitted difference block is still flagged even though no idiff
   # term or member-position column exists in the fitted model.
@@ -1792,6 +1836,168 @@ test_that("the public function returns member-level glmmTMB matrices", {
   expect_named(result, "pair_1")
   expect_identical(result[[1L]]$shared_term, extracted$blocks[[1L]]$term)
   expect_identical(result[[1L]]$difference_term, extracted$blocks[[2L]]$term)
+})
+
+test_that("the rules for a singular fit flag the right terms", {
+  skip_if_not_installed("glmmTMB")
+
+  set.seed(170)
+  frame <- data.frame(
+    outcome = stats::rnorm(200),
+    slope = 100 * stats::rnorm(200)
+  )
+  model <- glmmTMB::glmmTMB(outcome ~ slope, data = frame)
+  tiny <- 0.001 * stats::sd(frame$outcome)
+  pair <- list(
+    underlying_terms = c("(Intercept)", "slope"),
+    shared_term_indices = 1:2,
+    difference_term_indices = 1:2
+  )
+  # Rows and columns: both terms of member 1, then both terms of member 2.
+  warn <- function(intercept_sd, slope_sd, partner_correlation = 0.5,
+                   pair_record = pair) {
+    sdcor <- matrix(0.5, nrow = 4, ncol = 4)
+    diag(sdcor) <- c(intercept_sd, slope_sd, intercept_sd, slope_sd)
+    sdcor[1, 3] <- partner_correlation
+    warn_about_singular_fit(
+      model, list(pair_1 = list(sdcor = sdcor)), list(pair_record)
+    )
+  }
+
+  expect_no_warning(warn(0.5, 0.5))
+
+  # 1. Practically zero SD
+  expect_warning(
+    warn(tiny, 0.5),
+    "`(Intercept)` in `pair_1`: the SD is practically zero",
+    fixed = TRUE
+  )
+  # A slope counts with the size of its predictor: 0.001 x 100 is not small.
+  expect_no_warning(warn(0.5, tiny))
+  expect_warning(
+    warn(0.5, tiny / 100),
+    "`slope` in `pair_1`: the SD is practically zero",
+    fixed = TRUE
+  )
+
+  # 2. Partner correlation of +1 or -1
+  expect_warning(
+    warn(0.5, 0.5, partner_correlation = 1),
+    "the partner correlation is +1, because the variance in the difference",
+    fixed = TRUE
+  )
+  expect_warning(
+    warn(0.5, 0.5, partner_correlation = -0.9999),
+    "the partner correlation is -1, because the variance in the shared",
+    fixed = TRUE
+  )
+  # A term left out of the difference block is at +1 by design.
+  shared_only <- pair
+  shared_only$difference_term_indices <- c(NA, 2L)
+  expect_no_warning(
+    warn(0.5, 0.5, partner_correlation = 1, pair_record = shared_only)
+  )
+})
+
+test_that("singular fits of diary models are flagged", {
+  skip_if_not_installed("glmmTMB")
+
+  recover_from_diary <- function(stable_dyad_sd) {
+    data <- expand.grid(day = 1:8, member = c(-1, 1), coupleID = seq_len(60))
+    data$coupleID <- factor(data$coupleID)
+    data$couple_day <- interaction(data$coupleID, data$day)
+    data$.member_contrast_arbitrary <- data$member
+    set.seed(2)
+    dyad_effect <- stats::rnorm(60, 0, stable_dyad_sd)
+    day_effect <- stats::rnorm(nlevels(data$couple_day), 0, 0.6)
+    data$outcome <- dyad_effect[as.integer(data$coupleID)] +
+      day_effect[as.integer(data$couple_day)] +
+      stats::rnorm(nrow(data), 0, 0.8)
+    model <- suppressWarnings(glmmTMB::glmmTMB(
+      outcome ~ 1 + us(1 | coupleID) +
+        us(0 + .member_contrast_arbitrary | coupleID) +
+        us(1 | couple_day) + us(0 + .member_contrast_arbitrary | couple_day),
+      dispformula = ~0, data = data
+    ))
+    recover_exchangeable_covariance(model)
+  }
+
+  # No stable dyad-level variance at all.
+  expect_warning(
+    recover_from_diary(stable_dyad_sd = 0),
+    "`(Intercept)` in `pair_1`: the SD is practically zero",
+    fixed = TRUE
+  )
+  # Stable dyad-level variance, but no stable differences between members.
+  expect_warning(
+    recover_from_diary(stable_dyad_sd = 1),
+    "`(Intercept)` in `pair_1`: the partner correlation is +1",
+    fixed = TRUE
+  )
+})
+
+test_that("a residual variance left out of the recovered covariance is flagged", {
+  skip_if_not_installed("glmmTMB")
+
+  data <- expand.grid(member = c(-1, 1), coupleID = seq_len(100))
+  data$coupleID <- factor(data$coupleID)
+  data$.member_contrast_arbitrary <- data$member
+  set.seed(162)
+  data$outcome <- stats::rnorm(100)[as.integer(data$coupleID)] +
+    stats::rnorm(nrow(data))
+  model_formula <- outcome ~ 1 + us(1 | coupleID) +
+    us(0 + .member_contrast_arbitrary | coupleID)
+
+  # With `dispformula = ~ 0`, the random effects hold all residual variance.
+  fixed_model <- glmmTMB::glmmTMB(model_formula, dispformula = ~0, data = data)
+  expect_no_warning(recover_exchangeable_covariance(fixed_model))
+
+  # Otherwise part of it stays in sigma^2, outside the recovered covariance.
+  free_model <- suppressWarnings(glmmTMB::glmmTMB(model_formula, data = data))
+  expect_warning(
+    recover_exchangeable_covariance(free_model),
+    "The model also has a residual variance of"
+  )
+})
+
+test_that("a time-structured term outside the pairs is flagged", {
+  skip_if_not_installed("glmmTMB")
+
+  data <- expand.grid(member = c(-1, 1), day = 1:8, coupleID = seq_len(40))
+  data$coupleID <- factor(data$coupleID)
+  data$personID <- interaction(data$coupleID, data$member)
+  data$couple_day <- interaction(data$coupleID, data$day)
+  data$.member_contrast_arbitrary <- data$member
+  set.seed(199)
+  # Each person's noise carries over to the next day.
+  persistent <- stats::ave(
+    stats::rnorm(nrow(data)), data$personID,
+    FUN = function(noise) stats::filter(noise, 0.7, method = "recursive")
+  )
+  data$outcome <- stats::rnorm(80)[as.integer(data$personID)] +
+    stats::rnorm(nrow(data)) + persistent +
+    stats::rnorm(40)[as.integer(data$coupleID)] +
+    stats::rnorm(nlevels(data$couple_day))[as.integer(data$couple_day)]
+  model_formula <- outcome ~ 1 + us(1 | coupleID) +
+    us(0 + .member_contrast_arbitrary | coupleID) +
+    us(1 | couple_day) + us(0 + .member_contrast_arbitrary | couple_day)
+
+  # Without a time-structured term, the pairs hold the whole residual.
+  base_model <- suppressWarnings(glmmTMB::glmmTMB(
+    model_formula, dispformula = ~0, data = data
+  ))
+  expect_no_warning(recover_exchangeable_covariance(base_model))
+
+  # The AR(1) variance is outside the same-day pair.
+  ar1_model <- suppressWarnings(glmmTMB::glmmTMB(
+    update(model_formula, . ~ . + ar1(0 + factor(day) | personID)),
+    dispformula = ~0, data = data
+  ))
+  expect_warning(
+    recover_exchangeable_covariance(ar1_model),
+    "The model also has `ar1(0 + factor(day) | personID)`",
+    fixed = TRUE
+  )
 })
 
 test_that("the public function returns fitted link-scale covariance for Poisson models", {

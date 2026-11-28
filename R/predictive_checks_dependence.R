@@ -65,6 +65,8 @@
 #'   dyads that share at least one occasion.
 #'
 #' @section Reading the plots:
+#' ## What the plots show
+#'
 #' Blue histograms show simulated summaries. Red lines mark observed values.
 #' Dashed lines enclose the middle 95% of simulations (no formal confidence
 #' intervals).
@@ -88,6 +90,8 @@
 #'   greater variance for the first named role. Negative values indicate greater
 #'   variance for the second.
 #'
+#' ## Reading differences and flags
+#'
 #' An observed value far from most simulated values may indicate that the
 #' model does not reproduce that feature of the data well.
 #' Even if simulated and observed values agree, this does not show that omitted
@@ -105,6 +109,14 @@
 #' reason to reject the model. The
 #' [covariance-pooling study](https://pascal-kueng.github.io/dyadMLM/articles/covariance-pooling.html)
 #' illustrates detection and false alarms when checking each composition.
+#'
+#' Model-centring can cause false alarms when the model has many fixed effects
+#' that are constant within a dyad and the data have few dyads. In simulations
+#' with 30 dyads and 8 such fixed effects, a correct model was flagged in about
+#' one of six datasets, where 5% is intended. The predictions were fitted to
+#' the observed responses only, so the observed partner correlation fell below
+#' the simulated range. Fixed effects that are constant within a dyad and
+#' occasion, such as day dummies, had a smaller effect of the same kind.
 #'
 #' A flexible covariance model will usually reproduce features it estimated from
 #' the same data. Agreement alone therefore does not establish good fit.
@@ -144,6 +156,10 @@
 #'   biased, and these checks may not reveal it.
 #' - These checks can be misleading when the model includes lagged outcomes
 #'   as predictors.
+#' - These checks compare response variances and correlations, not how a
+#'   predictor's effect varies across dyads or members. They are not designed
+#'   to detect an omitted random slope. Instead, use a model comparison (see
+#'   [compare_nested_models()]).
 #'
 #' @section Technical details:
 #' After any centring, paired responses `a` and `b` are used to compute
@@ -482,7 +498,7 @@ prepare_partner_pairs <- function(dyad_ids, role_values = NULL) {
 
   # Integer role codes keep different values separate even if labels look alike.
   # Factors keep their level order; other roles use sorted values.
-  ordered_role_values <- sort(unique(partner_rows$role))
+  ordered_role_values <- sort_dyad_labels(unique(partner_rows$role))
   # Build one row per dyad, with partners in role order (or row order without roles).
   pairs <- partner_rows |>
     dplyr::mutate(

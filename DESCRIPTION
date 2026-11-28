@@ -1,7 +1,7 @@
 Package: dyadMLM
 Title: Tools for Dyadic Multilevel Models
-Version: 0.3.0
-Date: 2026-10-27
+Version: 0.3.1
+Date: 2026-11-28
 Authors@R: 
     person("Pascal", "Küng", , "kueng.pascal@gmail.com",
            role = c("aut", "cre", "cph"),
@@ -31,8 +31,7 @@ License: GPL-3
 Encoding: UTF-8
 RoxygenNote: 8.0.0
 Suggests: brms, glmmTMB (>= 1.1.11), htmltools, knitr, lavaan,
-        lifecycle, marginaleffects, qgam, rmarkdown, spelling, testthat
-        (>= 3.1.7)
+        lifecycle, qgam, rmarkdown, spelling, testthat (>= 3.1.7)
 Config/testthat/edition: 3
 Imports: cli, dplyr (>= 1.1.1), pillar, rlang (>= 0.4.0), tidyselect,
         tibble (>= 3.0.0), withr (>= 3.0.3)
@@ -44,9 +43,9 @@ URL: https://pascal-kueng.github.io/dyadMLM/,
 BugReports: https://github.com/Pascal-Kueng/dyadMLM/issues
 Language: en-US
 NeedsCompilation: no
-Packaged: 2026-10-28 00:00:01 UTC; pascalkueng
+Packaged: 2026-11-28 19:20:44 UTC; pascalkueng
 Author: Pascal Küng [aut, cre, cph] (ORCID:
     <https://orcid.org/0000-0001-7346-9414>)
 Maintainer: Pascal Küng <kueng.pascal@gmail.com>
 Repository: CRAN
-Date/Publication: 2026-10-28 00:20:02 UTC
+Date/Publication: 2026-11-28 19:40:02 UTC
